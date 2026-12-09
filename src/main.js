@@ -4,10 +4,12 @@ import "./style.css";
 import gsap from "gsap";
 import { calcularMeta, partes } from "./tiempo.js";
 import { crearEscena } from "./escena.js";
+import { sonido } from "./sonido.js";
 
 const $ = (id) => document.getElementById(id);
 const cuenta = $("cuenta");
 const titulo = $("titulo");
+const dedicatoria = $("dedicatoria");
 const accion = $("accion");
 const respaldo = $("respaldo");
 const anuncio = $("anuncio");
@@ -16,16 +18,30 @@ const cajas = Object.fromEntries(
 );
 
 const reducir = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const { anio, meta } = calcularMeta(Date.now(), new URLSearchParams(location.search));
+const params = new URLSearchParams(location.search);
+const { anio, meta } = calcularMeta(Date.now(), params);
 
 let llegado = Date.now() >= meta;
 let festejando = false;
 let ocupado = false; // hay un giro en curso
 let escena = null;
+let entrada = Promise.resolve(); // se cumple cuando los cubos terminan de caer
 
 titulo.textContent = `Happy New Year ${anio}`;
 $("rotulo").textContent = `Faltan para el ${anio}`;
 document.title = `Happy New Year ${anio}`;
+
+// ---------- Saludo personalizado (?para=…&de=…) ----------
+const texto = (clave, largo) => (params.get(clave) || "").replace(/\s+/g, " ").trim().slice(0, largo);
+const para = texto("para", 40);
+const de = texto("de", 40);
+const mensaje = $("mensaje");
+mensaje.textContent = texto("msg", 90);
+if (para || de) {
+  dedicatoria.textContent = para && de ? `Para ${para}, de ${de}` : para ? `Para ${para}` : `De parte de ${de}`;
+  dedicatoria.hidden = false;
+  document.title = `${dedicatoria.textContent} · Happy New Year ${anio}`;
+}
 
 // ---------- Año (3D, o texto si no hay WebGL) ----------
 function mostrarAnio(valor) {
@@ -47,14 +63,40 @@ function verCuenta(visible) {
   gsap.to(cuenta, { autoAlpha: mostrar ? 1 : 0, y: mostrar ? 0 : -24, duration: reducir ? 0 : 0.5, ease: "power2.out" });
 }
 
+/** Avisa a la escena cuánto ocupan la cuenta y el pie, para que centre los cubos en lo que queda. */
+const pie = document.querySelector(".pie");
+function encuadrar() {
+  if (!escena) return;
+  const cuentaVisible = !llegado && !festejando;
+  const arriba = cuentaVisible ? cuenta.getBoundingClientRect().bottom : 0;
+  const abajo = window.innerHeight - pie.getBoundingClientRect().top;
+  escena.encuadre(arriba, abajo);
+}
+window.addEventListener("resize", encuadrar);
+
+function encender(si) {
+  titulo.classList.toggle("encendido", si);
+  dedicatoria.classList.toggle("encendido", si);
+  // El mensaje del saludo aparece recién cuando llega el año.
+  mensaje.hidden = !(si && mensaje.textContent);
+  if (si && !reducir && !mensaje.hidden) {
+    gsap.fromTo(mensaje, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.8, delay: 0.3, ease: "power2.out" });
+  }
+  encuadrar();
+}
+
 async function celebrar() {
   if (ocupado) return;
   ocupado = festejando = true;
   rotularBoton();
   verCuenta(false);
+  encuadrar();
+  await entrada;
   await girarAnio(anio);
-  titulo.classList.add("encendido");
+  encender(true);
+  sonido.campanada();
   escena?.festejo(true);
+  actividad(); // arranca el conteo para esconder los botones
   ocupado = false;
 }
 
@@ -63,7 +105,7 @@ async function reiniciar() {
   ocupado = true;
   festejando = false;
   escena?.festejo(false);
-  titulo.classList.remove("encendido");
+  encender(false);
   rotularBoton();
   verCuenta(true);
   await girarAnio(anio - 1, { rapido: true });
@@ -80,6 +122,141 @@ accion.addEventListener("click", async () => {
   }
 });
 
+// ---------- Sonido ----------
+const botonSonido = $("sonido");
+botonSonido.hidden = !sonido.disponible;
+botonSonido.addEventListener("click", async () => {
+  const activo = await sonido.alternar();
+  const rotulo = activo ? "Silenciar (M)" : "Activar sonido (M)";
+  botonSonido.setAttribute("aria-pressed", String(activo));
+  botonSonido.setAttribute("aria-label", rotulo);
+  botonSonido.title = rotulo;
+  if (activo) sonido.tic();
+});
+
+// ---------- Pantalla completa (para proyectar la cuenta el 31) ----------
+const botonPantalla = $("pantalla");
+let pantallaDespierta = null;
+botonPantalla.hidden = !document.fullscreenEnabled;
+botonPantalla.addEventListener("click", () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => {});
+});
+document.addEventListener("fullscreenchange", async () => {
+  const completa = Boolean(document.fullscreenElement);
+  const rotulo = completa ? "Salir de pantalla completa (F)" : "Pantalla completa (F)";
+  botonPantalla.setAttribute("aria-pressed", String(completa));
+  botonPantalla.setAttribute("aria-label", rotulo);
+  botonPantalla.title = rotulo;
+  // En pantalla completa se evita que el equipo apague la pantalla.
+  try {
+    if (completa) pantallaDespierta = await navigator.wakeLock?.request("screen");
+    else await pantallaDespierta?.release();
+  } catch {
+    /* el navegador no lo permite: no pasa nada */
+  }
+});
+
+// ---------- Tocar el cielo lanza un cohete ----------
+const pista = $("pista");
+function quitarPista() {
+  if (pista.hidden) return;
+  gsap.to(pista, {
+    opacity: 0,
+    duration: 0.5,
+    onComplete() {
+      pista.hidden = true;
+      encuadrar();
+    },
+  });
+}
+$("escena").addEventListener("click", (e) => {
+  if (escena?.lanzarEn(e.clientX, e.clientY)) quitarPista();
+});
+
+// ---------- Teclado ----------
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || dialogo.open) return;
+  if (e.target.closest?.("input, button, a")) return;
+  const tecla = e.key.toLowerCase();
+  if (tecla === "m" && !botonSonido.hidden) botonSonido.click();
+  else if (tecla === "f" && !botonPantalla.hidden) botonPantalla.click();
+  else if (tecla === " " || tecla === "enter") {
+    e.preventDefault();
+    accion.click();
+  }
+});
+
+// ---------- Reposo: durante el festejo los botones se esconden si no hay actividad ----------
+let aReposo = 0;
+function actividad() {
+  document.body.classList.remove("reposo");
+  clearTimeout(aReposo);
+  aReposo = setTimeout(() => {
+    if (festejando && !dialogo.open && !document.activeElement?.matches(":focus-visible")) {
+      document.body.classList.add("reposo");
+    }
+  }, 4500);
+}
+["pointermove", "pointerdown", "keydown", "focusin"].forEach((tipo) => window.addEventListener(tipo, actividad));
+
+// ---------- Compartir ----------
+const dialogo = $("dialogo");
+const campoPara = $("campoPara");
+const campoDe = $("campoDe");
+const campoMensaje = $("campoMensaje");
+const campoEnlace = $("campoEnlace");
+const masOpciones = $("masOpciones");
+let textoSaludo = "";
+const botonCopiar = $("copiar");
+
+function armarEnlace() {
+  const destino = new URL(location.pathname, location.origin);
+  const p = campoPara.value.trim();
+  const d = campoDe.value.trim();
+  if (p) destino.searchParams.set("para", p);
+  const m = campoMensaje.value.trim();
+  if (d) destino.searchParams.set("de", d);
+  if (m) destino.searchParams.set("msg", m);
+  campoEnlace.value = destino.href;
+  textoSaludo = `${p ? `${p}, ` : ""}¡Feliz Año Nuevo ${anio}! 🥂`;
+  $("porWhatsapp").href = `https://wa.me/?text=${encodeURIComponent(`${textoSaludo} ${destino.href}`)}`;
+}
+
+$("compartir").addEventListener("click", () => {
+  armarEnlace();
+  botonCopiar.textContent = "Copiar enlace";
+  if (dialogo.showModal) dialogo.showModal();
+  else dialogo.setAttribute("open", "");
+});
+campoPara.addEventListener("input", armarEnlace);
+campoDe.addEventListener("input", armarEnlace);
+campoMensaje.addEventListener("input", armarEnlace);
+
+// En celular: la hoja de compartir del sistema (Messenger, correo, etc.).
+masOpciones.hidden = !navigator.share;
+masOpciones.addEventListener("click", () => {
+  navigator.share({ title: `Happy New Year ${anio}`, text: textoSaludo, url: campoEnlace.value }).catch(() => {});
+});
+dialogo.addEventListener("click", (e) => e.target === dialogo && dialogo.close());
+
+botonCopiar.addEventListener("click", async () => {
+  let copiado = false;
+  try {
+    await navigator.clipboard.writeText(campoEnlace.value);
+    copiado = true;
+  } catch {
+    // Dentro de un iframe el portapapeles puede estar bloqueado: se usa el método clásico.
+    campoEnlace.select();
+    try {
+      copiado = document.execCommand("copy");
+    } catch {
+      copiado = false;
+    }
+  }
+  botonCopiar.textContent = copiado ? "¡Copiado!" : "Copia el enlace de arriba";
+});
+
 // ---------- Cuenta regresiva ----------
 const visto = { d: -1, h: -1, m: -1, s: -1 };
 
@@ -93,13 +270,21 @@ function pintarCuenta() {
     const primera = visto[clave] === -1;
     visto[clave] = p[clave];
     cajas[clave].textContent = String(p[clave]).padStart(2, "0");
+    if (clave === "s") {
+      // La cuenta también se ve en la pestaña del navegador.
+      const dos = (n) => String(n).padStart(2, "0");
+      document.title = `${p.d ? `${p.d}d ` : ""}${dos(p.h)}:${dos(p.m)}:${dos(p.s)} · Happy New Year ${anio}`;
+    }
     if (!reducir && !primera) {
       gsap.fromTo(cajas[clave], { yPercent: -35, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.35, ease: "power2.out" });
     }
-    // Últimos 10 segundos: la cuenta crece y los cubos laten.
+    // Últimos 10 segundos: la cuenta crece, los cubos laten y suena el pitido.
     if (clave === "s" && p.total <= 10) {
       cuenta.classList.add("final");
-      if (!festejando) escena?.tic();
+      if (!festejando) {
+        escena?.tic();
+        if (!primera) sonido.tic(p.total === 1);
+      }
     }
   }
 }
@@ -109,6 +294,9 @@ function llegar() {
   llegado = true;
   clearInterval(reloj);
   anuncio.textContent = `¡Feliz Año Nuevo ${anio}!`;
+  document.title = `¡Feliz Año Nuevo ${anio}! 🥂`;
+  // El navegador solo deja vibrar si la persona ya tocó la página.
+  if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.([120, 60, 120, 60, 240]);
   verCuenta(false);
   if (festejando) rotularBoton();
   else celebrar();
@@ -125,7 +313,11 @@ async function iniciar() {
     /* se dibuja con la fuente de respaldo */
   }
 
-  escena = crearEscena($("escena"), { reducir });
+  escena = crearEscena($("escena"), {
+    reducir,
+    alEstallar: (lado) => sonido.estallido(lado),
+    alLanzar: (lado) => sonido.lanzamiento(lado),
+  });
   if (!escena) {
     document.body.classList.add("sin-webgl");
     respaldo.hidden = false;
@@ -133,11 +325,21 @@ async function iniciar() {
 
   mostrarAnio(anio - 1);
   rotularBoton();
+  if (escena) entrada = escena.entrada();
   document.body.classList.add("listo");
+
+  if (escena && !reducir) {
+    const tocar = window.matchMedia("(pointer: coarse)").matches ? "Toca" : "Haz clic en";
+    pista.textContent = `${tocar} el cielo para lanzar fuegos artificiales`;
+    pista.hidden = false;
+    gsap.from(pista, { opacity: 0, duration: 0.8, delay: 2.5 });
+    gsap.delayedCall(14, quitarPista);
+  }
+  encuadrar();
 
   if (llegado) {
     gsap.set(cuenta, { autoAlpha: 0 });
-    gsap.delayedCall(0.9, celebrar);
+    gsap.delayedCall(0.3, celebrar);
   } else {
     pintarCuenta();
     reloj = setInterval(pintarCuenta, 200);

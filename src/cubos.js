@@ -117,6 +117,23 @@ export function crearCubos(anisotropia) {
       digitos(anio).forEach((d, i) => cubos[i].poner(d));
     },
 
+    /** Entrada: cada cubo cae desde arriba, girando, y rebota. La promesa se cumple al terminar. */
+    entrada() {
+      return new Promise((listo) => {
+        cubos.forEach((c, i) => {
+          const retraso = 0.2 + i * 0.13;
+          gsap.from(c.grupo.rotation, { x: -Math.PI * 2, duration: 1.15, delay: retraso, ease: "power2.out" });
+          gsap.from(c.grupo.position, {
+            y: 7,
+            duration: 1.15,
+            delay: retraso,
+            ease: "bounce.out",
+            onComplete: i === 3 ? listo : undefined,
+          });
+        });
+      });
+    },
+
     /** Gira los cubos en cascada hasta `anio`. Devuelve una promesa que se cumple al llegar. */
     girarA(anio, { rapido = false } = {}) {
       const duracion = rapido ? 1.1 : 2.4;
@@ -138,7 +155,7 @@ export function crearCubos(anisotropia) {
     golpe() {
       const c = cubos[3];
       gsap.fromTo(c.grupo.scale, { x: 1.22, y: 1.22, z: 1.22 }, { x: 1, y: 1, z: 1, duration: 0.9, ease: "elastic.out(1, 0.45)" });
-      gsap.fromTo(verde, { emissiveIntensity: 0.85 }, { emissiveIntensity: 0.35, duration: 1.4, ease: "power2.out" });
+      gsap.fromTo(verde, { emissiveIntensity: 0.5 }, { emissiveIntensity: 0.35, duration: 0.8, ease: "power2.out" });
     },
   };
 }
