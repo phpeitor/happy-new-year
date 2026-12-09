@@ -1,28 +1,39 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Cuenta regresiva y saludo de Año Nuevo en 3D." />
+  <meta name="theme-color" content="#06070b" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='75'>🍾</text></svg>" />
-  <link rel="stylesheet" href="./css/style.css" />
-  <title>Happy New Year Animation</title>
+  <title>Happy New Year</title>
 </head>
 <body>
-    <video muted loop playsinline id="background-video">
-      <source src="./video/main.mp4" type="video/mp4">
-      Your browser does not support the video tag.
-    </video>
+  <canvas id="escena" aria-hidden="true"></canvas>
 
-    <div class="container">
-        <div class="text" style="--j: 0"></div>
-        <div class="text" style="--j: 1"></div>
-        <div class="text" style="--j: 2"></div>
-        <div class="text" style="--j: 3"></div>
-    </div>
+  <main class="ui">
+    <section class="cuenta" id="cuenta" role="timer" aria-label="Cuenta regresiva para el Año Nuevo">
+      <p class="cuenta__rotulo" id="rotulo"></p>
+      <div class="cuenta__cajas">
+        <div class="caja"><span class="caja__num" data-parte="d">00</span><span class="caja__txt">días</span></div>
+        <div class="caja"><span class="caja__num" data-parte="h">00</span><span class="caja__txt">horas</span></div>
+        <div class="caja"><span class="caja__num" data-parte="m">00</span><span class="caja__txt">min</span></div>
+        <div class="caja"><span class="caja__num" data-parte="s">00</span><span class="caja__txt">seg</span></div>
+      </div>
+    </section>
 
-    <h2 id="newYearText">Happy New Year </h2>
-    <div id="glowing-wrapper"></div>
+    <!-- Solo se muestra si el navegador no tiene WebGL -->
+    <p class="respaldo" id="respaldo" hidden></p>
 
-    <script src="./js/script.js"></script>
+    <footer class="pie">
+      <h1 class="titulo" id="titulo">Happy New Year</h1>
+      <button class="accion" id="accion" type="button">Ver adelanto</button>
+    </footer>
+  </main>
+
+  <p class="solo-lector" id="anuncio" aria-live="polite"></p>
+  <noscript>Happy New Year · Esta página necesita JavaScript.</noscript>
+
+  <script type="module" src="/src/main.js"></script>
 </body>
 </html>
