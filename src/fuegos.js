@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 // Fuegos artificiales: un solo THREE.Points con un fondo fijo de partículas
 // que se reutilizan en anillo (sin crear ni destruir objetos en cada cuadro).
-const MAX = 9000;
+const MAX = 12000;
 const MUERTA = 0;
 const CHISPA = 1;
 const COHETE = 2;
@@ -14,7 +14,9 @@ const GRAVEDAD = 1.1;
 const PALETA = ["#86ff00", "#ffd600", "#00e2ff", "#ff4fd8", "#ff7a1a", "#ffffff", "#ff3b3b", "#9d7bff"].map(
   (c) => new THREE.Color(c),
 );
+const BLANCO = new THREE.Color("#ffffff");
 const CALIDO = new THREE.Color("#ffc27a");
+const DORADO = new THREE.Color("#ffb347");
 
 const VERTICE = /* glsl */ `
   attribute vec3 aColor;
@@ -46,10 +48,11 @@ const FRAGMENTO = /* glsl */ `
 const azar = (a, b) => a + Math.random() * (b - a);
 
 /**
- * @param limites  función que devuelve { x, yBajo, yAlto, ySuelo } con la zona visible.
- * @param alEstallar  aviso (x, y, z, color) para iluminar la escena con cada estallido.
+ * @param limites     función que devuelve { x, yBajo, yAlto, ySuelo } con la zona visible.
+ * @param alEstallar  aviso (x, y, z, color) en cada estallido (luz y sonido).
+ * @param alLanzar    aviso (x) cuando sale un cohete (sonido).
  */
-export function crearFuegos({ limites, alEstallar }) {
+export function crearFuegos({ limites, alEstallar, alLanzar }) {
   const pos = new Float32Array(MAX * 3);
   const vel = new Float32Array(MAX * 3);
   const color = new Float32Array(MAX * 3);
@@ -57,8 +60,10 @@ export function crearFuegos({ limites, alEstallar }) {
   const tam = new Float32Array(MAX);
   const vida = new Float32Array(MAX);
   const vidaMax = new Float32Array(MAX);
+  const peso = new Float32Array(MAX); // cuánto le afecta la gravedad
   const tipo = new Uint8Array(MAX);
   const carga = new Uint8Array(MAX); // color del estallido que lleva cada cohete
+  const crepita = new Uint8Array(MAX); // al apagarse suelta un chispazo blanco
 
   const geometria = new THREE.BufferGeometry();
   const aPos = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage);
@@ -87,6 +92,7 @@ export function crearFuegos({ limites, alEstallar }) {
   let espera = 0;
   let densidad = 1;
   let vivas = 0;
+  let pendientes = []; // temporizadores de las salvas
 
   function nueva(clase, x, y, z, vx, vy, vz, c, duracion, medida) {
     const i = cursor;
@@ -98,18 +104,24 @@ export function crearFuegos({ limites, alEstallar }) {
     vida[i] = vidaMax[i] = duracion;
     tam[i] = medida;
     alfa[i] = 1;
+    peso[i] = 1;
+    crepita[i] = 0;
     tipo[i] = clase;
+    vivas++; // el recuento exacto se rehace en cada actualización
     return i;
   }
 
   function estallar(x, y, z, indice) {
-    const c = PALETA[indice];
+    let c = PALETA[indice];
     const forma = Math.random();
-    const anillo = forma < 0.2;
-    const doble = !anillo && forma < 0.5;
+    const anillo = forma < 0.18;
+    const doble = !anillo && forma < 0.45;
+    const sauce = !anillo && !doble && forma < 0.62; // lluvia dorada que cae lento
+    const chispea = !sauce && Math.random() < 0.3;
+    if (sauce) c = DORADO;
     const c2 = PALETA[(indice + 1 + Math.floor(Math.random() * (PALETA.length - 1))) % PALETA.length];
-    const fuerza = azar(3.3, 4.8);
-    const n = Math.round(240 * densidad);
+    const fuerza = sauce ? azar(2.6, 3.4) : azar(3.3, 4.8);
+    const n = Math.round(300 * densidad);
 
     // Plano al azar para los estallidos en anillo.
     const inclX = azar(-1, 1), inclZ = azar(-1, 1);
@@ -127,11 +139,18 @@ export function crearFuegos({ limites, alEstallar }) {
         dx /= largo; dy /= largo; dz /= largo;
       }
       const interior = doble && p % 2 === 0;
-      const v = fuerza * (interior ? 0.55 : 1) * azar(0.9, 1.08);
-      nueva(CHISPA, x, y, z, dx * v, dy * v, dz * v, interior ? c2 : c, azar(1.5, 2.5), azar(0.1, 0.17));
+      const v = fuerza * (interior ? 0.55 : 1) * azar(sauce ? 0.5 : 0.9, 1.08);
+      const i = nueva(
+        CHISPA, x, y, z, dx * v, dy * v, dz * v,
+        interior ? c2 : c,
+        sauce ? azar(2.6, 3.8) : azar(1.5, 2.5),
+        azar(0.08, 0.13),
+      );
+      if (sauce) peso[i] = 1.9;
+      if (chispea && p % 2 === 1) crepita[i] = 1;
     }
     // Destello central.
-    nueva(ESTELA, x, y, z, 0, 0, 0, PALETA[5], 0.22, 2.4);
+    nueva(ESTELA, x, y, z, 0, 0, 0, BLANCO, 0.22, 2.4);
     alEstallar?.(x, y, z, c);
   }
 
@@ -146,6 +165,7 @@ export function crearFuegos({ limites, alEstallar }) {
     vel[k] = (x - pos[k]) / duracion;
     vel[k + 1] = (yFin - zona.ySuelo) / duracion;
     carga[i] = Math.floor(Math.random() * PALETA.length);
+    alLanzar?.(x / zona.x);
   }
 
   return {
@@ -153,20 +173,21 @@ export function crearFuegos({ limites, alEstallar }) {
 
     /** Lanza `n` cohetes repartidos en `ventana` segundos. */
     salva(n, ventana = 0.5) {
-      for (let i = 0; i < n; i++) setTimeout(lanzar, Math.random() * ventana * 1000);
+      for (let i = 0; i < n; i++) pendientes.push(setTimeout(lanzar, Math.random() * ventana * 1000));
     },
     ritmo(porSegundo) {
       ritmo = porSegundo;
       espera = 0;
+      if (porSegundo <= 0) {
+        pendientes.forEach(clearTimeout);
+        pendientes = [];
+      }
     },
     densidad(valor) {
       densidad = valor;
     },
     escala(valor) {
       material.uniforms.uEscala.value = valor;
-    },
-    get activo() {
-      return ritmo > 0 || vivas > 0;
     },
 
     actualizar(dt, t) {
@@ -190,14 +211,26 @@ export function crearFuegos({ limites, alEstallar }) {
           tipo[i] = MUERTA;
           alfa[i] = 0;
           if (clase === COHETE) estallar(pos[k], pos[k + 1], pos[k + 2], carga[i]);
+          else if (crepita[i]) nueva(ESTELA, pos[k], pos[k + 1], pos[k + 2], 0, 0, 0, BLANCO, 0.12, 0.3);
           continue;
         }
         vivas++;
         if (clase === COHETE) {
-          nueva(ESTELA, pos[k], pos[k + 1], pos[k + 2], azar(-0.2, 0.2), azar(-0.6, 0), azar(-0.2, 0.2), CALIDO, 0.45, 0.09);
+          // La estela se reparte a lo largo del tramo recorrido, para que no se vea
+          // punteada cuando el equipo dibuja pocos cuadros por segundo.
+          const tramos = Math.min(6, Math.ceil(dt / 0.012));
+          for (let j = 0; j < tramos; j++) {
+            const atras = (dt * j) / tramos;
+            nueva(
+              ESTELA,
+              pos[k] - vel[k] * atras, pos[k + 1] - vel[k + 1] * atras, pos[k + 2],
+              azar(-0.2, 0.2), azar(-0.6, 0), azar(-0.2, 0.2),
+              CALIDO, 0.45, 0.09,
+            );
+          }
         } else {
           vel[k] *= freno;
-          vel[k + 1] = vel[k + 1] * freno - GRAVEDAD * dt;
+          vel[k + 1] = vel[k + 1] * freno - GRAVEDAD * peso[i] * dt;
           vel[k + 2] *= freno;
         }
         pos[k] += vel[k] * dt;

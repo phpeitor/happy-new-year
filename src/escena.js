@@ -5,12 +5,51 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { Reflector } from "three/addons/objects/Reflector.js";
 import { crearCubos } from "./cubos.js";
 import { crearFuegos } from "./fuegos.js";
+import { crearConfeti } from "./confeti.js";
 
 const FOV = 40;
 const TAN = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 const INCLINACION = { x: 0.09, y: -0.3 }; // la misma pose del diseño original
+const PISO = -0.66;
+const ALTURA_CAMARA = 1.35;
+const HORIZONTE = new THREE.Color(0.011, 0.017, 0.05); // color lineal del cielo en el horizonte
+
+// Piso espejo: refleja la escena a media luz y se funde con el cielo a lo lejos,
+// para que no se note dónde termina.
+const ESPEJO = {
+  name: "PisoEspejo",
+  uniforms: {
+    color: { value: null },
+    tDiffuse: { value: null },
+    textureMatrix: { value: null },
+    uHorizonte: { value: HORIZONTE },
+  },
+  vertexShader: /* glsl */ `
+    uniform mat4 textureMatrix;
+    varying vec4 vUv;
+    varying vec3 vMundo;
+    void main() {
+      vUv = textureMatrix * vec4(position, 1.0);
+      vMundo = (modelMatrix * vec4(position, 1.0)).xyz;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: /* glsl */ `
+    uniform vec3 color;
+    uniform sampler2D tDiffuse;
+    uniform vec3 uHorizonte;
+    varying vec4 vUv;
+    varying vec3 vMundo;
+    void main() {
+      vec3 reflejo = texture2DProj(tDiffuse, vUv).rgb * color;
+      float lejos = smoothstep(18.0, 110.0, length(vMundo.xz));
+      gl_FragColor = vec4(mix(reflejo, uHorizonte, lejos), 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+};
 
 // Los tres orbes de luz del diseño original (verde, amarillo y cian).
 const ORBES = [
@@ -21,9 +60,11 @@ const ORBES = [
 
 /**
  * Monta la escena 3D sobre el canvas. Devuelve null si no hay WebGL.
- * @param reducir  true si el usuario pidió «reducir movimiento»: se dibuja en quieto.
+ * @param reducir     true si el usuario pidió «reducir movimiento»: se dibuja en quieto.
+ * @param alEstallar  aviso (lado) en cada estallido, con lado entre -1 y 1.
+ * @param alLanzar    aviso (lado) cuando sale un cohete.
  */
-export function crearEscena(lienzo, { reducir = false } = {}) {
+export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = {}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true, powerPreference: "high-performance" });
@@ -36,13 +77,13 @@ export function crearEscena(lienzo, { reducir = false } = {}) {
   renderer.setPixelRatio(pixeles);
 
   const escena = new THREE.Scene();
-  escena.background = new THREE.Color("#06070b");
+  escena.background = new THREE.Color("#05060c");
   const pmrem = new THREE.PMREMGenerator(renderer);
   escena.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   escena.environmentIntensity = 0.35;
   pmrem.dispose();
 
-  const camara = new THREE.PerspectiveCamera(FOV, 1, 0.1, 200);
+  const camara = new THREE.PerspectiveCamera(FOV, 1, 0.1, 300);
   const toma = { acercar: 1, mirarY: 0 }; // lo anima GSAP durante el festejo
   let distancia = 9;
 
@@ -50,6 +91,58 @@ export function crearEscena(lienzo, { reducir = false } = {}) {
   const sol = new THREE.DirectionalLight(0xffffff, 1.5);
   sol.position.set(3, 5, 6);
   escena.add(sol);
+
+  // --- Cielo: degradado azul noche que aclara hacia el horizonte ---
+  const cielo = new THREE.Mesh(
+    new THREE.SphereGeometry(150, 32, 16),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: { uHorizonte: { value: HORIZONTE } },
+      vertexShader: /* glsl */ `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uHorizonte;
+        varying vec3 vDir;
+        void main() {
+          float h = abs(normalize(vDir).y);
+          vec3 cenit = vec3(0.002, 0.003, 0.008);
+          gl_FragColor = vec4(mix(uHorizonte, cenit, smoothstep(0.0, 0.32, h)), 1.0);
+        }`,
+    }),
+  );
+  escena.add(cielo);
+
+  // --- Estrellas ---
+  const N_ESTRELLAS = 1600;
+  const puntosCielo = new Float32Array(N_ESTRELLAS * 3);
+  for (let i = 0; i < N_ESTRELLAS; i++) {
+    const v = new THREE.Vector3().randomDirection();
+    v.y = Math.abs(v.y); // solo sobre el horizonte; el piso las refleja
+    v.multiplyScalar(60 + Math.random() * 50);
+    puntosCielo.set([v.x, v.y, v.z], i * 3);
+  }
+  const estrellas = new THREE.Points(
+    new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(puntosCielo, 3)),
+    new THREE.PointsMaterial({ color: 0xcfd8ff, size: 0.22, transparent: true, opacity: 0.8, depthWrite: false }),
+  );
+  escena.add(estrellas);
+
+  // --- Piso espejo: refleja los cubos, los orbes y los fuegos ---
+  const piso = new Reflector(new THREE.CircleGeometry(148, 64), {
+    textureWidth: 1024,
+    textureHeight: 1024,
+    color: 0x8f9299,
+    clipBias: 0.003,
+    shader: ESPEJO,
+  });
+  piso.rotation.x = -Math.PI / 2;
+  piso.position.y = PISO;
+  escena.add(piso);
 
   // --- Cubos del año ---
   const cubos = crearCubos(renderer.capabilities.getMaxAnisotropy());
@@ -64,31 +157,21 @@ export function crearEscena(lienzo, { reducir = false } = {}) {
       esfera,
       new THREE.MeshBasicMaterial({ color: tinte.clone().multiplyScalar(3), toneMapped: false }),
     );
-    malla.add(new THREE.PointLight(tinte, 14, 9, 2));
+    malla.add(new THREE.PointLight(tinte, 8, 9, 2));
     escena.add(malla);
     return { ...o, malla };
   });
   function moverOrbes(t) {
     for (const o of orbes) {
       const a = o.fase + (t * Math.PI * 2) / o.periodo;
-      const x = Math.cos(a) * o.radio;
-      const z = Math.sin(a) * o.radio * 0.75;
-      o.malla.position.set(x, Math.sin(a) * o.radio * Math.sin(o.inclinacion) * 0.55, z * Math.cos(o.inclinacion * 0.3));
+      const y = 0.25 + Math.sin(a) * o.radio * Math.sin(o.inclinacion) * 0.5;
+      o.malla.position.set(
+        Math.cos(a) * o.radio,
+        Math.max(y, PISO + 0.2),
+        Math.sin(a) * o.radio * 0.75 * Math.cos(o.inclinacion * 0.3),
+      );
     }
   }
-
-  // --- Estrellas ---
-  const N_ESTRELLAS = 1400;
-  const cielo = new Float32Array(N_ESTRELLAS * 3);
-  for (let i = 0; i < N_ESTRELLAS; i++) {
-    const v = new THREE.Vector3().randomDirection().multiplyScalar(40 + Math.random() * 40);
-    cielo.set([v.x, v.y, v.z], i * 3);
-  }
-  const estrellas = new THREE.Points(
-    new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(cielo, 3)),
-    new THREE.PointsMaterial({ color: 0xcfd8ff, size: 0.16, transparent: true, opacity: 0.75, depthWrite: false }),
-  );
-  escena.add(estrellas);
 
   // --- Fuegos artificiales (cada estallido ilumina los cubos) ---
   const destello = new THREE.PointLight(0xffffff, 0, 0, 2);
@@ -97,21 +180,26 @@ export function crearEscena(lienzo, { reducir = false } = {}) {
     limites() {
       const alto = TAN * (distancia + 8);
       const ancho = alto * camara.aspect;
-      return { x: ancho * 0.8, yBajo: alto * 0.15, yAlto: alto * 0.78, ySuelo: -alto * 1.05 };
+      return { x: ancho * 0.8, yBajo: alto * 0.3, yAlto: alto * 0.95, ySuelo: PISO };
     },
     alEstallar(x, y, z, color) {
       destello.color.copy(color);
       destello.position.set(x * 0.5, y * 0.6 + 1, 2.5);
-      gsap.fromTo(destello, { intensity: 45 }, { intensity: 0, duration: 0.9, ease: "power2.out", overwrite: true });
+      gsap.fromTo(destello, { intensity: 24 }, { intensity: 0, duration: 0.9, ease: "power2.out", overwrite: true });
+      alEstallar?.(x / (TAN * (distancia + 8) * camara.aspect));
     },
+    alLanzar,
   });
   escena.add(fuegos.objeto);
+
+  // --- Confeti ---
+  const confeti = crearConfeti(PISO);
+  escena.add(confeti.objeto);
 
   // --- Resplandor (bloom) ---
   const compositor = new EffectComposer(renderer);
   compositor.addPass(new RenderPass(escena, camara));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.7, 0.55, 0.9);
-  compositor.addPass(bloom);
+  compositor.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.7, 0.55, 0.9));
   compositor.addPass(new OutputPass());
   let conBloom = true;
 
@@ -122,6 +210,8 @@ export function crearEscena(lienzo, { reducir = false } = {}) {
     renderer.setSize(w, h);
     compositor.setPixelRatio(pixeles);
     compositor.setSize(w, h);
+    const mitad = (lado) => Math.min(1024, Math.round((lado * pixeles) / 2));
+    piso.getRenderTarget().setSize(mitad(w), mitad(h));
     camara.aspect = w / h;
     camara.updateProjectionMatrix();
     // La cámara se aleja lo necesario para que el año ocupe una parte fija del ancho.
@@ -132,23 +222,25 @@ export function crearEscena(lienzo, { reducir = false } = {}) {
   }
 
   function pintar() {
-    camara.position.set(0, 0.2, distancia * toma.acercar);
-    camara.lookAt(0, toma.mirarY, 0);
+    camara.position.set(0, ALTURA_CAMARA, distancia * toma.acercar);
+    camara.lookAt(0, -0.3 + toma.mirarY, 0);
     if (conBloom) compositor.render();
     else renderer.render(escena, camara);
   }
 
-  // Si el equipo no da la talla, se apaga el resplandor y se baja la resolución.
+  // Si el equipo no da la talla, se apagan el resplandor y el espejo y se baja la resolución.
   let muestras = 0;
   let acumulado = 0;
   function medir(dt, t) {
-    if (!conBloom || t < 1.5 || muestras < 0) return;
+    if (muestras < 0 || t < 2.5) return;
     acumulado += dt;
     if (++muestras < 90) return;
     if (acumulado / muestras > 1 / 28) {
       conBloom = false;
       pixeles = 1;
+      piso.visible = false;
       fuegos.densidad(0.5);
+      confeti.cantidad(0.5);
       ajustar();
     }
     muestras = -1;
@@ -164,6 +256,7 @@ export function crearEscena(lienzo, { reducir = false } = {}) {
     estrellas.rotation.y += dt * 0.008;
     cubos.grupo.position.y = Math.sin(t * 0.8) * 0.06;
     fuegos.actualizar(dt, t);
+    confeti.actualizar(dt, t);
     pintar();
     medir(real, t);
   }
@@ -197,6 +290,13 @@ export function crearEscena(lienzo, { reducir = false } = {}) {
       if (reducir) pintar();
     },
 
+    /** Los cubos caen y rebotan al abrir la página. */
+    entrada() {
+      if (reducir) return Promise.resolve();
+      gsap.from(toma, { acercar: 1.35, duration: 2.2, ease: "power3.out" });
+      return cubos.entrada();
+    },
+
     /** Gira los cubos hasta `anio`; la promesa se cumple cuando el último llega. */
     async girarA(anio, opciones) {
       if (reducir) return this.mostrar(anio);
@@ -209,16 +309,17 @@ export function crearEscena(lienzo, { reducir = false } = {}) {
     /** Enciende o apaga los fuegos artificiales y abre la toma para verlos. */
     festejo(encendido) {
       if (reducir) return;
+      bajarRitmo?.kill();
       if (encendido) {
-        fuegos.salva(6, 0.7);
+        fuegos.salva(7, 0.8);
         fuegos.ritmo(2.2);
+        confeti.lanzar();
         // Tras el arranque, el ritmo baja para no cansar ni gastar batería.
-        bajarRitmo?.kill();
         bajarRitmo = gsap.delayedCall(28, () => fuegos.ritmo(0.45));
-        gsap.to(toma, { acercar: 1.12, mirarY: 0.9, duration: 2.2, ease: "power2.out", overwrite: true });
+        gsap.to(toma, { acercar: 1.12, mirarY: 0.8, duration: 2.2, ease: "power2.out", overwrite: true });
       } else {
-        bajarRitmo?.kill();
         fuegos.ritmo(0);
+        confeti.detener();
         gsap.to(toma, { acercar: 1, mirarY: 0, duration: 1.2, ease: "power2.inOut", overwrite: true });
       }
     },

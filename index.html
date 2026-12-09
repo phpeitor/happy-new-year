@@ -26,10 +26,43 @@
     <p class="respaldo" id="respaldo" hidden></p>
 
     <footer class="pie">
+      <p class="dedicatoria" id="dedicatoria" hidden></p>
       <h1 class="titulo" id="titulo">Happy New Year</h1>
-      <button class="accion" id="accion" type="button">Ver adelanto</button>
+      <div class="botones">
+        <button class="accion" id="accion" type="button">Ver adelanto</button>
+        <button class="accion" id="compartir" type="button">Compartir</button>
+      </div>
     </footer>
   </main>
+
+  <button class="sonido" id="sonido" type="button" aria-pressed="false" aria-label="Activar sonido" title="Activar sonido" hidden>
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M11 5 6 9H3v6h3l5 4z" />
+      <path class="sonido__ondas" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+      <path class="sonido__mudo" d="m16 9 5 6m0-6-5 6" />
+    </svg>
+  </button>
+
+  <dialog class="dialogo" id="dialogo" aria-labelledby="dialogoTitulo">
+    <form method="dialog" class="dialogo__caja">
+      <h2 id="dialogoTitulo">Envía tu saludo</h2>
+      <p class="dialogo__ayuda">Quien abra el enlace verá el saludo con estos nombres.</p>
+      <label class="campo">Para
+        <input id="campoPara" type="text" maxlength="40" autocomplete="off" placeholder="Ej.: mi equipo" />
+      </label>
+      <label class="campo">De
+        <input id="campoDe" type="text" maxlength="40" autocomplete="name" placeholder="Tu nombre" />
+      </label>
+      <label class="campo">Enlace
+        <input id="campoEnlace" type="text" readonly />
+      </label>
+      <div class="dialogo__botones">
+        <a class="accion accion--verde" id="porWhatsapp" target="_blank" rel="noopener">WhatsApp</a>
+        <button class="accion" id="copiar" type="button">Copiar enlace</button>
+        <button class="accion accion--plano" value="cerrar">Cerrar</button>
+      </div>
+    </form>
+  </dialog>
 
   <p class="solo-lector" id="anuncio" aria-live="polite"></p>
   <noscript>Happy New Year · Esta página necesita JavaScript.</noscript>
