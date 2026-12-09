@@ -154,12 +154,13 @@ export function crearFuegos({ limites, alEstallar, alLanzar }) {
     alEstallar?.(x, y, z, c);
   }
 
-  function lanzar() {
+  /** Sin destino, el cohete sube a un punto al azar de la zona visible. */
+  function lanzar(destino) {
     const zona = limites();
-    const x = azar(-zona.x, zona.x);
-    const yFin = azar(zona.yBajo, zona.yAlto);
-    const z = azar(-11, -5);
-    const duracion = azar(0.85, 1.2);
+    const x = destino?.x ?? azar(-zona.x, zona.x);
+    const yFin = destino?.y ?? azar(zona.yBajo, zona.yAlto);
+    const z = destino?.z ?? azar(-11, -5);
+    const duracion = destino ? azar(0.55, 0.75) : azar(0.85, 1.2);
     const i = nueva(COHETE, x + azar(-0.6, 0.6), zona.ySuelo, z, 0, 0, 0, CALIDO, duracion, 0.2);
     const k = i * 3;
     vel[k] = (x - pos[k]) / duracion;
@@ -171,9 +172,14 @@ export function crearFuegos({ limites, alEstallar, alLanzar }) {
   return {
     objeto: puntos,
 
+    /** Lanza un cohete que estalla en el punto indicado. */
+    lanzarA(x, y, z) {
+      lanzar({ x, y, z });
+    },
+
     /** Lanza `n` cohetes repartidos en `ventana` segundos. */
     salva(n, ventana = 0.5) {
-      for (let i = 0; i < n; i++) pendientes.push(setTimeout(lanzar, Math.random() * ventana * 1000));
+      for (let i = 0; i < n; i++) pendientes.push(setTimeout(() => lanzar(), Math.random() * ventana * 1000));
     },
     ritmo(porSegundo) {
       ritmo = porSegundo;

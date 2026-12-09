@@ -223,11 +223,17 @@ body.listo .ui {
   color: var(--lima);
 }
 
-/* ---------- Botón de sonido ---------- */
-.sonido {
+/* ---------- Controles de la esquina: sonido y pantalla completa ---------- */
+.controles {
   position: fixed;
   top: 14px;
   right: 14px;
+  display: flex;
+  gap: 8px;
+  transition: opacity 0.6s ease;
+}
+
+.control {
   display: grid;
   place-items: center;
   width: 44px;
@@ -243,25 +249,113 @@ body.listo .ui {
     color 0.25s ease;
 }
 
-.sonido[hidden] {
+.control[hidden] {
   display: none;
 }
 
-.sonido:hover,
-.sonido:focus-visible,
-.sonido[aria-pressed="true"] {
+.control:hover,
+.control:focus-visible,
+.control[aria-pressed="true"] {
   border-color: var(--verde);
   color: var(--verde);
 }
 
-.sonido:focus-visible {
+.control:focus-visible {
   outline: 2px solid var(--verde);
   outline-offset: 3px;
 }
 
-.sonido[aria-pressed="true"] .sonido__mudo,
-.sonido[aria-pressed="false"] .sonido__ondas {
+.control[aria-pressed="true"] .no,
+.control[aria-pressed="false"] .si {
   display: none;
+}
+
+/* ---------- Mensaje del saludo y pista ---------- */
+.mensaje {
+  max-width: min(92vw, 640px);
+  font-size: clamp(1rem, 3.2vw, 1.35rem);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--texto);
+  overflow-wrap: anywhere;
+}
+
+.pista {
+  font-family: system-ui, sans-serif;
+  font-size: 0.82rem;
+  color: #a9adb6;
+}
+
+/* ---------- Reposo: solo queda la escena ---------- */
+.botones {
+  transition: opacity 0.6s ease;
+}
+
+body.reposo {
+  cursor: none;
+}
+
+body.reposo .botones,
+body.reposo .controles {
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.reposo .accion {
+  pointer-events: none;
+}
+
+/* ---------- Pantalla de carga: los tres orbes ---------- */
+.carga {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  background: var(--fondo);
+  transition:
+    opacity 0.7s ease,
+    visibility 0.7s;
+}
+
+body.listo .carga {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.carga span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #86ff00;
+  box-shadow: 0 0 18px currentColor;
+  color: #86ff00;
+  animation: latir 1s ease-in-out infinite;
+}
+
+.carga span:nth-child(2) {
+  background: #ffd600;
+  color: #ffd600;
+  animation-delay: 0.15s;
+}
+
+.carga span:nth-child(3) {
+  background: #00e2ff;
+  color: #00e2ff;
+  animation-delay: 0.3s;
+}
+
+@keyframes latir {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translateY(-10px);
+    opacity: 1;
+  }
 }
 
 /* ---------- Diálogo para compartir ---------- */
@@ -364,6 +458,10 @@ body.listo .ui {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .carga span {
+    animation: none;
+  }
+
   .ui,
   .cuenta,
   .titulo,

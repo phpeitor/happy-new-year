@@ -8,7 +8,10 @@ Cuenta regresiva y saludo de Año Nuevo en 3D, hecho con **Three.js** y **GSAP**
 - Al llegar a cero el festejo empieza solo: fuegos artificiales de partículas con resplandor, que además iluminan los cubos.
 - Piso espejo que refleja cubos y fuegos, cielo nocturno con estrellas y confeti al llegar el año.
 - **Sonido opcional** (botón arriba a la derecha): pitidos de la cuenta, campanas, silbidos y estallidos, sintetizados con Web Audio, sin archivos.
-- **Saludo personalizado**: el botón «Compartir» arma un enlace con `?para=` y `?de=` y lo envía por WhatsApp.
+- **Saludo personalizado**: el botón «Compartir» arma un enlace con `?para=`, `?de=` y `?msg=` y lo envía por WhatsApp.
+- **Toca el cielo** (o haz clic) para lanzar un cohete a ese punto, también durante la cuenta.
+- **Pantalla completa** para proyectarlo el 31: la pantalla no se apaga y, durante el festejo, los botones se esconden solos.
+- Atajos: `Espacio` (adelanto / repetir), `M` (sonido), `F` (pantalla completa). La cuenta también se ve en el título de la pestaña.
 - En diciembre muestra la cuenta; de enero en adelante, el año ya llegó y el festejo se reproduce al abrir.
 - Se adapta a celular, respeta «reducir movimiento» y, si el equipo es lento, apaga el resplandor por su cuenta.
 
@@ -29,6 +32,7 @@ npm run build    # genera dist/, lista para publicar como carpeta estática
 | `?demo=10` | La medianoche llega en 10 segundos |
 | `?anio=2030` | Fuerza el año que se celebra (sirve para ver el cambio de década) |
 | `?para=Ana&de=Luis` | Muestra la dedicatoria «Para Ana, de Luis» |
+| `?msg=Un abrazo` | Mensaje que aparece bajo el título cuando llega el año |
 
 ## 📁 Estructura
 

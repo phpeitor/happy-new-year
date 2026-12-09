@@ -84,7 +84,7 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
   pmrem.dispose();
 
   const camara = new THREE.PerspectiveCamera(FOV, 1, 0.1, 300);
-  const toma = { acercar: 1, mirarY: 0 }; // lo anima GSAP durante el festejo
+  const toma = { acercar: 1, mirarY: 0, subir: 0 }; // lo anima GSAP durante el festejo
   let distancia = 9;
 
   escena.add(new THREE.AmbientLight(0xffffff, 0.25));
@@ -224,6 +224,9 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
   function pintar() {
     camara.position.set(0, ALTURA_CAMARA, distancia * toma.acercar);
     camara.lookAt(0, -0.3 + toma.mirarY, 0);
+    // «subir» desplaza la imagen (en píxeles) para centrar los cubos en el espacio
+    // que dejan libre la cuenta y el pie de la página.
+    camara.setViewOffset(window.innerWidth, window.innerHeight, 0, toma.subir, window.innerWidth, window.innerHeight);
     if (conBloom) compositor.render();
     else renderer.render(escena, camara);
   }
@@ -282,6 +285,9 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
   }
 
   let bajarRitmo = null;
+  const rayo = new THREE.Raycaster();
+  const puntero = new THREE.Vector2();
+  const PLANO_FUEGOS = -7; // profundidad a la que estallan los cohetes lanzados a mano
 
   return {
     /** Muestra un año sin animación. */
@@ -322,6 +328,31 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
         confeti.detener();
         gsap.to(toma, { acercar: 1, mirarY: 0, duration: 1.2, ease: "power2.inOut", overwrite: true });
       }
+    },
+
+    /** Centra los cubos entre lo que ocupa la interfaz arriba y abajo (en píxeles). */
+    encuadre(arriba, abajo) {
+      const subir = Math.round(((abajo - arriba) / 2) * 0.8);
+      if (reducir) {
+        toma.subir = subir;
+        pintar();
+      } else {
+        gsap.to(toma, { subir, duration: 0.9, ease: "power2.out" });
+      }
+    },
+
+    /** Lanza un cohete hacia el punto del cielo que se tocó. Devuelve false si se tocó el piso. */
+    lanzarEn(clienteX, clienteY) {
+      if (reducir) return false;
+      puntero.set((clienteX / window.innerWidth) * 2 - 1, -(clienteY / window.innerHeight) * 2 + 1);
+      rayo.setFromCamera(puntero, camara);
+      const { origin, direction } = rayo.ray;
+      if (direction.z >= 0) return false;
+      const paso = (PLANO_FUEGOS - origin.z) / direction.z;
+      const y = origin.y + direction.y * paso;
+      if (y < PISO + 1) return false;
+      fuegos.lanzarA(origin.x + direction.x * paso, y, PLANO_FUEGOS);
+      return true;
     },
 
     /** Latido de los cubos en los últimos segundos de la cuenta. */
