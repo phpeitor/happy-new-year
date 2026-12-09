@@ -1,0 +1,206 @@
+:root {
+  --fondo: #06070b;
+  --verde: #32ed4e;
+  --lima: #c8ff7c;
+  --texto: #f4f6f8;
+  --apagado: #908989;
+  color-scheme: dark;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+  background: var(--fondo);
+  color: var(--texto);
+  font-family: "Oswald", "Arial Narrow", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#escena {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ---------- Capa de interfaz ---------- */
+.ui {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: clamp(18px, 5vh, 56px) 16px clamp(20px, 6vh, 60px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+
+body.listo .ui {
+  opacity: 1;
+}
+
+/* ---------- Cuenta regresiva ---------- */
+.cuenta {
+  text-align: center;
+  transform-origin: top center;
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.cuenta.final {
+  transform: scale(1.18);
+}
+
+.cuenta__rotulo {
+  font-size: clamp(0.8rem, 2.4vw, 1rem);
+  font-weight: 500;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--apagado);
+  margin-bottom: 12px;
+}
+
+.cuenta__cajas {
+  display: flex;
+  gap: clamp(8px, 2.4vw, 18px);
+}
+
+.caja {
+  min-width: clamp(62px, 17vw, 104px);
+  padding: clamp(8px, 1.6vw, 14px) 6px clamp(6px, 1.2vw, 10px);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 12px;
+  background: rgb(18 20 28 / 0.55);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+}
+
+.caja__num {
+  display: block;
+  font-size: clamp(1.9rem, 7vw, 3.5rem);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.caja__txt {
+  display: block;
+  margin-top: 6px;
+  font-size: clamp(0.62rem, 1.8vw, 0.8rem);
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--apagado);
+}
+
+.caja:last-child .caja__num {
+  color: var(--verde);
+}
+
+.cuenta.final .caja:last-child {
+  border-color: rgb(50 237 78 / 0.6);
+  box-shadow: 0 0 28px rgb(50 237 78 / 0.35);
+}
+
+/* ---------- Título y botón ---------- */
+.pie {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.titulo {
+  font-size: clamp(1.5rem, 5vw, 2.4rem);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--apagado);
+  transition:
+    color 0.6s ease,
+    text-shadow 0.6s ease;
+}
+
+.titulo.encendido {
+  color: #fff;
+  text-shadow:
+    0 0 20px var(--lima),
+    0 0 50px #cbee74;
+}
+
+.accion {
+  pointer-events: auto;
+  min-height: 44px;
+  padding: 8px 24px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  border-radius: 999px;
+  background: rgb(18 20 28 / 0.55);
+  color: var(--texto);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition:
+    border-color 0.25s ease,
+    color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.accion:hover,
+.accion:focus-visible {
+  border-color: var(--verde);
+  color: var(--verde);
+  box-shadow: 0 0 22px rgb(50 237 78 / 0.35);
+}
+
+.accion:focus-visible {
+  outline: 2px solid var(--verde);
+  outline-offset: 3px;
+}
+
+/* ---------- Sin WebGL: el año se muestra como texto ---------- */
+.respaldo {
+  font-size: clamp(4rem, 22vw, 11rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: var(--verde);
+  text-shadow: 0 0 40px rgb(50 237 78 / 0.45);
+}
+
+.sin-webgl #escena {
+  display: none;
+}
+
+.solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui,
+  .cuenta,
+  .titulo,
+  .accion {
+    transition: none;
+  }
+}
