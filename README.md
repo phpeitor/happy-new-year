@@ -27,7 +27,7 @@ npm run build    # genera dist/, lista para publicar como carpeta estática
 
 ## 🎵 Música de fondo (opcional)
 
-Si existe `public/musica/aires-de-navidad.mp3`, suena en bucle cuando la persona activa el sonido, y el botón late para invitar a encenderlo. El archivo **no está en el repo** (`.gitignore`): es una grabación con derechos de autor y cada quien copia la suya. Sin el archivo, la página funciona igual con los efectos sintetizados.
+Si existe `public/musica/ano-nuevo.mp3`, suena en bucle cuando la persona activa el sonido, y el botón late para invitar a encenderlo. El archivo **no está en el repo** (`.gitignore`): es una grabación con derechos de autor y cada quien copia la suya. Sin el archivo, la página funciona igual con los efectos sintetizados.
 
 ## 🧪 Probar sin esperar al 31
 
