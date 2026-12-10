@@ -124,15 +124,30 @@ accion.addEventListener("click", async () => {
 
 // ---------- Sonido ----------
 const botonSonido = $("sonido");
+const cancion = $("cancion");
+const hayMusica = sonido.hayMusica;
 botonSonido.hidden = !sonido.disponible;
-botonSonido.addEventListener("click", async () => {
-  const activo = await sonido.alternar();
-  const rotulo = activo ? "Silenciar (M)" : "Activar sonido (M)";
+
+function rotularSonido(activo) {
+  const rotulo = activo ? "Silenciar (M)" : hayMusica ? "Activar música y sonido (M)" : "Activar sonido (M)";
   botonSonido.setAttribute("aria-pressed", String(activo));
   botonSonido.setAttribute("aria-label", rotulo);
   botonSonido.title = rotulo;
-  if (activo) sonido.tic();
+  cancion.hidden = !(activo && hayMusica);
+}
+
+botonSonido.addEventListener("click", async () => {
+  const activo = await sonido.alternar();
+  botonSonido.classList.remove("llamar");
+  rotularSonido(activo);
+  if (activo && !hayMusica) sonido.tic();
 });
+
+// Si hay canción, el botón late para invitar a encenderla.
+if (hayMusica && sonido.disponible) {
+  rotularSonido(false);
+  botonSonido.classList.add("llamar");
+}
 
 // ---------- Pantalla completa (para proyectar la cuenta el 31) ----------
 const botonPantalla = $("pantalla");
@@ -177,11 +192,11 @@ $("escena").addEventListener("click", (e) => {
 // ---------- Teclado ----------
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || dialogo.open) return;
-  if (e.target.closest?.("input, button, a")) return;
+  if (e.target.closest?.("input")) return;
   const tecla = e.key.toLowerCase();
   if (tecla === "m" && !botonSonido.hidden) botonSonido.click();
   else if (tecla === "f" && !botonPantalla.hidden) botonPantalla.click();
-  else if (tecla === " " || tecla === "enter") {
+  else if ((tecla === " " || tecla === "enter") && !e.target.closest?.("button, a")) {
     e.preventDefault();
     accion.click();
   }

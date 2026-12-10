@@ -3,3 +3,5 @@ dist
 *.log
 *.local
 .DS_Store
+# La canción no se sube al repo (grabación con derechos de autor); se copia a mano en el servidor.
+public/musica/*.mp3

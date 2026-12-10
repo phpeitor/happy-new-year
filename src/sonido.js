@@ -1,5 +1,14 @@
 // Sonido sintetizado con Web Audio: no se descarga ningún archivo.
 // Empieza apagado; el navegador solo deja sonar después de un clic del usuario.
+import gsap from "gsap";
+
+// Música de fondo: un mp3 opcional en public/musica/. Si el archivo no está al compilar,
+// la página funciona igual, solo con los efectos sintetizados (ver vite.config.js).
+/* global __HAY_MUSICA__ */
+const RUTA_MUSICA = "musica/aires-de-navidad.mp3";
+const VOLUMEN_MUSICA = 0.55;
+let musica = null;
+
 let ctx = null;
 let salida = null;
 let ruido = null;
@@ -52,13 +61,35 @@ export const sonido = {
     return Boolean(window.AudioContext || window.webkitAudioContext);
   },
 
-  /** Enciende o apaga. Debe llamarse desde un clic. */
+  /** true si la página se compiló con la canción. */
+  get hayMusica() {
+    return __HAY_MUSICA__;
+  },
+
+  /** Enciende o apaga efectos y música. Debe llamarse desde un clic. */
   async alternar() {
     preparar();
     if (!ctx) return false;
     activo = !activo;
     if (activo) await ctx.resume();
     else await ctx.suspend();
+    // El mp3 no se descarga hasta que alguien enciende el sonido por primera vez.
+    if (__HAY_MUSICA__ && !musica) {
+      musica = new Audio(RUTA_MUSICA);
+      musica.loop = true;
+      musica.volume = 0;
+    }
+    if (musica) {
+      gsap.killTweensOf(musica);
+      if (activo) {
+        musica.play().catch(() => {});
+        gsap.to(musica, { volume: VOLUMEN_MUSICA, duration: 1.5, ease: "power1.out" });
+      } else {
+        // Se corta en el acto: un apagado gradual depende de que la pestaña siga visible.
+        musica.pause();
+        musica.volume = 0;
+      }
+    }
     return activo;
   },
 
