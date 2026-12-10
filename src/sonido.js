@@ -93,6 +93,18 @@ export const sonido = {
     return activo;
   },
 
+  /** Pausa o reanuda todo sin cambiar la preferencia (p. ej. si la página queda oculta en un iframe). */
+  enPausa(si) {
+    if (!ctx || !activo) return;
+    if (si) {
+      ctx.suspend();
+      musica?.pause();
+    } else {
+      ctx.resume();
+      musica?.play().catch(() => {});
+    }
+  },
+
   /** Pitido de la cuenta en los últimos segundos. */
   tic(ultimo = false) {
     if (!activo) return;
