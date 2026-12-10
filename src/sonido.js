@@ -5,7 +5,7 @@ import gsap from "gsap";
 // Música de fondo: un mp3 opcional en public/musica/. Si el archivo no está al compilar,
 // la página funciona igual, solo con los efectos sintetizados (ver vite.config.js).
 /* global __HAY_MUSICA__ */
-const RUTA_MUSICA = "musica/aires-de-navidad.mp3";
+const RUTA_MUSICA = "musica/ano-nuevo.mp3";
 const VOLUMEN_MUSICA = 0.55;
 let musica = null;
 

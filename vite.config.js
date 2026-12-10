@@ -3,7 +3,7 @@ import { defineConfig } from "vite";
 
 // La canción es opcional y no está en el repo: al compilar se anota si el archivo existe,
 // para que la página no tenga que preguntarlo (ni reciba un 404) al abrirse.
-const HAY_MUSICA = existsSync("public/musica/aires-de-navidad.mp3");
+const HAY_MUSICA = existsSync("public/musica/ano-nuevo.mp3");
 
 // base "./": rutas relativas, para que dist/ funcione en cualquier carpeta
 // (GitHub Pages, un subdirectorio o dentro de un iframe).
