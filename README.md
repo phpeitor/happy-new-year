@@ -1,8 +1,5 @@
 # Happy New Year 🥂🍾
 
-[![Made with JavaScript](https://forthebadge.com/badges/made-with-javascript.svg)](https://developer.mozilla.org/es/docs/Web/JavaScript)
-[![Built with love](https://forthebadge.com/badges/built-with-love.svg)](https://www.linkedin.com/in/drphp/)
-
 [![Three.js](https://img.shields.io/badge/three.js-r181-000000?style=for-the-badge&logo=threedotjs&logoColor=white)](https://threejs.org/)
 [![GSAP](https://img.shields.io/badge/GSAP-3.13-0AE448?style=for-the-badge&logo=greensock&logoColor=white)](https://gsap.com/)
 [![Vite](https://img.shields.io/badge/Vite-7-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev/)
@@ -242,4 +239,4 @@ No hay pruebas automáticas en el repo. Cada cambio se verificó a mano con Chro
 ---
 
 [![Video](https://img.youtube.com/vi/ZF8EM4pk9QM/0.jpg)](https://www.youtube.com/watch?v=ZF8EM4pk9QM)  
-[Ver demo de la primera versión (CSS 3D)](https://www.youtube.com/watch?v=ZF8EM4pk9QM)
+[![Ver demo de la primera versión (CSS 3D) en YouTube](https://img.shields.io/badge/YouTube-Ver%20demo%20de%20la%20primera%20versi%C3%B3n%20%28CSS%203D%29-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=ZF8EM4pk9QM)
