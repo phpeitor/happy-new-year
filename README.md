@@ -212,6 +212,7 @@ La calidad se decide sola: se miden 90 cuadros tras el arranque y, si el promedi
 ## ⚡ Rendimiento y accesibilidad
 
 - El bucle de dibujo se detiene cuando la pestaña no está visible.
+- Incrustada en un `iframe`, se calla sola cuando queda oculta (lo detecta con `IntersectionObserver`; el sitio contenedor también puede avisar con `postMessage({ tipo: "hny:visible", visible: false })`).
 - La resolución se limita a 2× aunque la pantalla tenga más densidad.
 - El mp3 de la música solo se descarga cuando alguien enciende el sonido.
 - Con **«reducir movimiento»** activado no hay animación continua: los cubos cambian de año sin girar y no hay fuegos.

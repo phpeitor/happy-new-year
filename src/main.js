@@ -149,6 +149,24 @@ if (hayMusica && sonido.disponible) {
   botonSonido.classList.add("llamar");
 }
 
+// Incrustada en un iframe, la página puede quedar oculta al cambiar de pestaña en el sitio
+// que la contiene: ahí se calla y, al volver, sigue donde estaba.
+// Dos avisos, por si uno no llega: el propio navegador (IntersectionObserver) y un mensaje
+// del sitio contenedor: postMessage({ tipo: "hny:visible", visible: true | false }).
+let oculta = false;
+function alOcultar(ahora) {
+  if (ahora === oculta) return;
+  oculta = ahora;
+  sonido.enPausa(oculta);
+}
+if ("IntersectionObserver" in window) {
+  new IntersectionObserver(([entrada]) => alOcultar(!entrada.isIntersecting)).observe(document.documentElement);
+}
+window.addEventListener("message", (e) => {
+  if (e.source !== window.parent || e.data?.tipo !== "hny:visible") return;
+  alOcultar(!e.data.visible);
+});
+
 // ---------- Pantalla completa (para proyectar la cuenta el 31) ----------
 const botonPantalla = $("pantalla");
 let pantallaDespierta = null;

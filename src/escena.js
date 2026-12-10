@@ -258,6 +258,8 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
   function ajustar() {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    // Dentro de un iframe en una pestaña oculta el tamaño es 0: no hay nada que ajustar.
+    if (!w || !h) return;
     renderer.setPixelRatio(pixeles);
     renderer.setSize(w, h);
     compositor.setPixelRatio(pixeles);
@@ -268,7 +270,10 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
     camara.updateProjectionMatrix();
     // La cámara se aleja lo necesario para que el año ocupe una parte fija del ancho.
     const ocupar = camara.aspect < 1 ? 0.8 : 0.5;
-    distancia = Math.max(8.5, cubos.ancho / ocupar / (2 * TAN * camara.aspect));
+    // En pantallas bajas (p. ej. dentro de un iframe) la cámara se aleja un poco más,
+    // para que el reflejo de los cubos no llegue al título.
+    const bajo = camara.aspect >= 1 && h < 700 ? 1.2 : 1;
+    distancia = Math.max(8.5, cubos.ancho / ocupar / (2 * TAN * camara.aspect)) * bajo;
     fuegos.escala((h * pixeles) / (2 * TAN));
     if (reducir) pintar();
   }
