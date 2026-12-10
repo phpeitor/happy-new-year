@@ -276,7 +276,12 @@ function pintarCuenta() {
       document.title = `${p.d ? `${p.d}d ` : ""}${dos(p.h)}:${dos(p.m)}:${dos(p.s)} · Happy New Year ${anio}`;
     }
     if (!reducir && !primera) {
-      gsap.fromTo(cajas[clave], { yPercent: -35, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.35, ease: "power2.out" });
+      // Cada ficha voltea al cambiar, como los cubos del año.
+      gsap.fromTo(
+        cajas[clave],
+        { rotationX: -90, transformPerspective: 260 },
+        { rotationX: 0, duration: 0.45, ease: "back.out(1.6)" },
+      );
     }
     // Últimos 10 segundos: la cuenta crece, los cubos laten y suena el pitido.
     if (clave === "s" && p.total <= 10) {
