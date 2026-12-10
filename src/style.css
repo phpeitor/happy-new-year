@@ -62,66 +62,79 @@ body.listo .ui {
   opacity: 1;
 }
 
-/* ---------- Cuenta regresiva ---------- */
+/* ---------- Cuenta regresiva: fichas pequeñas, como los cubos del año ---------- */
 .cuenta {
   text-align: center;
   transform-origin: top center;
   transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* Últimos 10 segundos: la cuenta gana protagonismo. */
 .cuenta.final {
-  transform: scale(1.18);
+  transform: scale(1.45);
 }
 
 .cuenta__rotulo {
-  font-size: clamp(0.8rem, 2.4vw, 1rem);
+  font-size: 0.7rem;
   font-weight: 500;
-  letter-spacing: 0.32em;
+  letter-spacing: 0.34em;
   text-transform: uppercase;
   color: var(--apagado);
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .cuenta__cajas {
   display: flex;
-  gap: clamp(8px, 2.4vw, 18px);
+  justify-content: center;
+  gap: 8px;
 }
 
 .caja {
-  min-width: clamp(62px, 17vw, 104px);
-  padding: clamp(8px, 1.6vw, 14px) 6px clamp(6px, 1.2vw, 10px);
-  border: 1px solid rgb(255 255 255 / 0.12);
-  border-radius: 12px;
-  background: rgb(18 20 28 / 0.55);
-  backdrop-filter: blur(8px);
-  overflow: hidden;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
 }
 
 .caja__num {
-  display: block;
-  font-size: clamp(1.9rem, 7vw, 3.5rem);
+  display: grid;
+  place-items: center;
+  width: clamp(40px, 11vw, 48px);
+  aspect-ratio: 1;
+  border-radius: 9px;
+  background: linear-gradient(#4d4d52, #3b3b40);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 3px 0 #26262a,
+    0 8px 18px rgb(0 0 0 / 0.45);
+  font-size: clamp(1.15rem, 3.4vw, 1.4rem);
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
+  color: #fff;
 }
 
 .caja__txt {
-  display: block;
-  margin-top: 6px;
-  font-size: clamp(0.62rem, 1.8vw, 0.8rem);
+  font-size: 0.58rem;
   font-weight: 500;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--apagado);
 }
 
+/* Los segundos van en verde, igual que el último cubo. */
 .caja:last-child .caja__num {
-  color: var(--verde);
+  background: linear-gradient(#25b340, #188c2d);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 3px 0 #0f6a20,
+    0 8px 18px rgb(0 0 0 / 0.45);
 }
 
-.cuenta.final .caja:last-child {
-  border-color: rgb(50 237 78 / 0.6);
-  box-shadow: 0 0 28px rgb(50 237 78 / 0.35);
+.cuenta.final .caja:last-child .caja__num {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 3px 0 #0f6a20,
+    0 0 26px rgb(50 237 78 / 0.6);
 }
 
 /* ---------- Título y botón ---------- */

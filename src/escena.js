@@ -17,15 +17,23 @@ const PISO = -0.66;
 const ALTURA_CAMARA = 1.35;
 const HORIZONTE = new THREE.Color(0.011, 0.017, 0.05); // color lineal del cielo en el horizonte
 
-// Piso espejo: refleja la escena a media luz y se funde con el cielo a lo lejos,
-// para que no se note dónde termina.
+// Piso pulido. No es un espejo perfecto:
+// - refleja más a lo lejos y casi nada cerca de la cámara (efecto Fresnel);
+// - el reflejo se difumina al alejarse del objeto, como en un piso real;
+// - los orbes dejan charcos de luz de su color;
+// - los cubos proyectan una sombra de contacto suave.
+// A lo lejos se funde con el cielo para que no se note dónde termina.
 const ESPEJO = {
-  name: "PisoEspejo",
+  name: "PisoPulido",
   uniforms: {
     color: { value: null },
     tDiffuse: { value: null },
     textureMatrix: { value: null },
     uHorizonte: { value: HORIZONTE },
+    uLuzPos: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
+    uLuzColor: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] },
+    uCubosInv: { value: new THREE.Matrix4() },
+    uSombra: { value: 1 },
   },
   vertexShader: /* glsl */ `
     uniform mat4 textureMatrix;
@@ -40,12 +48,47 @@ const ESPEJO = {
     uniform vec3 color;
     uniform sampler2D tDiffuse;
     uniform vec3 uHorizonte;
+    uniform vec3 uLuzPos[3];
+    uniform vec3 uLuzColor[3];
+    uniform mat4 uCubosInv;
+    uniform float uSombra;
     varying vec4 vUv;
     varying vec3 vMundo;
+
+    vec3 muestra(vec2 d, float nivel) {
+      return texture2DProj(tDiffuse, vec4(vUv.xy + d * vUv.w, vUv.zw), nivel).rgb;
+    }
+
     void main() {
-      vec3 reflejo = texture2DProj(tDiffuse, vUv).rgb * color;
+      // Rugosidad: cuanto más cerca de la cámara, más lejos está lo reflejado y más se difumina.
+      // Se lee una versión más pequeña (y por tanto más suave) de la imagen reflejada,
+      // y se promedian cuatro lecturas vecinas para que no se noten los bloques.
+      float rugoso = smoothstep(0.2, 4.5, vMundo.z);
+      float nivel = mix(0.8, 3.6, rugoso);
+      float r = mix(0.001, 0.005, rugoso);
+      vec3 reflejo = muestra(vec2(0.0), nivel) * 0.36;
+      reflejo += (muestra(vec2(r, r), nivel) + muestra(vec2(-r, r), nivel) + muestra(vec2(r, -r), nivel) + muestra(vec2(-r, -r), nivel)) * 0.16;
+
+      // Fresnel: mirando el piso de frente casi no refleja; rasante, refleja mucho.
+      vec3 aLaCamara = normalize(cameraPosition - vMundo);
+      float fresnel = 0.05 + 0.95 * pow(1.0 - aLaCamara.y, 3.0);
+
+      // Charcos de luz de los orbes.
+      vec3 luz = vec3(0.0);
+      for (int i = 0; i < 3; i++) {
+        vec3 d = uLuzPos[i] - vMundo;
+        float d2 = dot(d, d);
+        luz += uLuzColor[i] * (d.y / sqrt(d2)) / (1.0 + d2 * 0.9);
+      }
+
+      // Sombra de contacto: caja suave bajo la fila de cubos.
+      vec3 local = (uCubosInv * vec4(vMundo, 1.0)).xyz;
+      float borde = length(max(abs(local.xz) - vec2(2.1, 0.46), 0.0));
+      float sombra = (1.0 - smoothstep(0.0, 0.75, borde)) * uSombra;
+
+      vec3 c = reflejo * color * fresnel * (1.0 - 0.5 * sombra) + luz * 0.11 * (1.0 - 0.9 * sombra);
       float lejos = smoothstep(18.0, 110.0, length(vMundo.xz));
-      gl_FragColor = vec4(mix(reflejo, uHorizonte, lejos), 1.0);
+      gl_FragColor = vec4(mix(c, uHorizonte, lejos), 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -136,10 +179,13 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
   const piso = new Reflector(new THREE.CircleGeometry(148, 64), {
     textureWidth: 1024,
     textureHeight: 1024,
-    color: 0x8f9299,
+    color: 0xcfd2d8,
     clipBias: 0.003,
     shader: ESPEJO,
   });
+  // Versiones reducidas de la imagen reflejada: con ellas el piso difumina el reflejo.
+  piso.getRenderTarget().texture.generateMipmaps = true;
+  piso.getRenderTarget().texture.minFilter = THREE.LinearMipmapLinearFilter;
   piso.rotation.x = -Math.PI / 2;
   piso.position.y = PISO;
   escena.add(piso);
@@ -161,7 +207,13 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
     escena.add(malla);
     return { ...o, malla };
   });
+  const uPiso = piso.material.uniforms;
+  orbes.forEach((o, i) => uPiso.uLuzColor.value[i].set(o.color));
   function moverOrbes(t) {
+    // El piso necesita saber dónde están los cubos (sombra) y los orbes (charcos de luz).
+    cubos.grupo.updateMatrixWorld();
+    uPiso.uCubosInv.value.copy(cubos.grupo.matrixWorld).invert();
+    orbes.forEach((o, i) => uPiso.uLuzPos.value[i].copy(o.malla.position));
     for (const o of orbes) {
       const a = o.fase + (t * Math.PI * 2) / o.periodo;
       const y = 0.25 + Math.sin(a) * o.radio * Math.sin(o.inclinacion) * 0.5;
@@ -300,6 +352,8 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
     entrada() {
       if (reducir) return Promise.resolve();
       gsap.from(toma, { acercar: 1.35, duration: 2.2, ease: "power3.out" });
+      // La sombra aparece cuando los cubos tocan el piso.
+      gsap.fromTo(uPiso.uSombra, { value: 0 }, { value: 1, duration: 0.9, delay: 0.9, ease: "power2.out" });
       return cubos.entrada();
     },
 
@@ -322,7 +376,7 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
         confeti.lanzar();
         // Tras el arranque, el ritmo baja para no cansar ni gastar batería.
         bajarRitmo = gsap.delayedCall(28, () => fuegos.ritmo(0.45));
-        gsap.to(toma, { acercar: 1.12, mirarY: 0.8, duration: 2.2, ease: "power2.out", overwrite: true });
+        gsap.to(toma, { acercar: 1.12, mirarY: 0.55, duration: 2.2, ease: "power2.out", overwrite: true });
       } else {
         fuegos.ritmo(0);
         confeti.detener();
@@ -332,7 +386,7 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
 
     /** Centra los cubos entre lo que ocupa la interfaz arriba y abajo (en píxeles). */
     encuadre(arriba, abajo) {
-      const subir = Math.round(((abajo - arriba) / 2) * 0.8);
+      const subir = Math.round((abajo - arriba) / 2);
       if (reducir) {
         toma.subir = subir;
         pintar();
