@@ -283,6 +283,37 @@ body.listo .ui {
   display: none;
 }
 
+/* El botón de sonido late mientras haya música sin encender. */
+.control.llamar {
+  border-color: var(--verde);
+  color: var(--verde);
+  animation: llamar 1.8s ease-out infinite;
+}
+
+@keyframes llamar {
+  0% {
+    box-shadow: 0 0 0 0 rgb(50 237 78 / 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgb(50 237 78 / 0);
+  }
+}
+
+.cancion {
+  position: fixed;
+  top: 66px;
+  right: 16px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--lima);
+  transition: opacity 0.6s ease;
+}
+
+body.reposo .cancion {
+  opacity: 0;
+}
+
 /* ---------- Mensaje del saludo y pista ---------- */
 .mensaje {
   max-width: min(92vw, 640px);
@@ -471,7 +502,8 @@ body.listo .carga {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .carga span {
+  .carga span,
+  .control.llamar {
     animation: none;
   }
 
