@@ -177,6 +177,67 @@ export function crearFuegos({ limites, alEstallar, alLanzar }) {
       lanzar({ x, y, z });
     },
 
+    /** Ejecuta `accion` dentro de `seg` segundos; se cancela si los fuegos se apagan. */
+    despues(seg, accion) {
+      pendientes.push(setTimeout(accion, seg * 1000));
+    },
+
+    /**
+     * Escribe un texto corto (el año) con chispas doradas en el cielo.
+     * Se dibuja en un lienzo oculto y cada punto pintado se vuelve una chispa;
+     * aparece de izquierda a derecha, como si alguien lo escribiera.
+     */
+    escribir(texto, { ancho, y, z }) {
+      const lienzo = document.createElement("canvas");
+      lienzo.width = 360;
+      lienzo.height = 130;
+      const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+      ctx.fillStyle = "#fff";
+      ctx.font = '600 110px "Oswald", sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(texto), 180, 70);
+      const datos = ctx.getImageData(0, 0, 360, 130).data;
+      const paso = densidad < 1 ? 4 : 3;
+      const puntos = [];
+      let minX = 360, maxX = 0;
+      for (let py = 0; py < 130; py += paso) {
+        for (let px = 0; px < 360; px += paso) {
+          if (datos[(py * 360 + px) * 4 + 3] < 128) continue;
+          puntos.push(px, py);
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+        }
+      }
+      if (!puntos.length) return;
+      const escala = ancho / (maxX - minX);
+      const centro = (minX + maxX) / 2;
+      const TRAMOS = 10;
+      for (let tramo = 0; tramo < TRAMOS; tramo++) {
+        const desde = minX + ((maxX - minX + 1) * tramo) / TRAMOS;
+        const hasta = minX + ((maxX - minX + 1) * (tramo + 1)) / TRAMOS;
+        pendientes.push(
+          setTimeout(() => {
+            for (let k = 0; k < puntos.length; k += 2) {
+              const px = puntos[k];
+              if (px < desde || px >= hasta) continue;
+              const i = nueva(
+                CHISPA,
+                (px - centro) * escala + azar(-0.03, 0.03), y + (70 - puntos[k + 1]) * escala + azar(-0.03, 0.03), z,
+                azar(-0.1, 0.1), azar(-0.05, 0.22), azar(-0.1, 0.1),
+                Math.random() < 0.25 ? BLANCO : DORADO,
+                azar(2.8, 4),
+                azar(0.1, 0.14),
+              );
+              peso[i] = 0.14; // casi no cae: el año queda suspendido y se deshace despacio
+              if (k % 6 === 0) crepita[i] = 1;
+            }
+          }, tramo * 65),
+        );
+      }
+      alEstallar?.(0, y, z, DORADO);
+    },
+
     /** Lanza `n` cohetes repartidos en `ventana` segundos. */
     salva(n, ventana = 0.5) {
       for (let i = 0; i < n; i++) pendientes.push(setTimeout(() => lanzar(), Math.random() * ventana * 1000));

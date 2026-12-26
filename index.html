@@ -68,6 +68,24 @@
     </button>
   </div>
 
+  <!-- Bienvenida: invita a entrar con sonido (el navegador solo deja sonar tras un toque) -->
+  <div class="bienvenida" id="bienvenida" role="dialog" aria-modal="true" aria-labelledby="bienvenidaTitulo" hidden>
+    <div class="bienvenida__caja">
+      <h2 class="bienvenida__titulo" id="bienvenidaTitulo"></h2>
+      <p class="bienvenida__ayuda">Con sonido se vive mejor.</p>
+      <div class="botones">
+        <button class="accion accion--verde" id="entrarSonido" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H3v6h3l5 4z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+          </svg>
+          Entrar con sonido
+        </button>
+        <button class="accion" id="entrarMudo" type="button">Sin sonido</button>
+      </div>
+      <span class="bienvenida__barra" aria-hidden="true"><i id="bienvenidaBarra"></i></span>
+    </div>
+  </div>
+
   <p class="cancion" id="cancion" hidden>♪ Año Nuevo</p>
 
   <dialog class="dialogo" id="dialogo" aria-labelledby="dialogoTitulo">
