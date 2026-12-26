@@ -34,6 +34,9 @@ const ESPEJO = {
     uLuzColor: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] },
     uCubosInv: { value: new THREE.Matrix4() },
     uSombra: { value: 1 },
+    uOnda: { value: 0 }, // radio de la onda de luz que recorre el piso
+    uOndaFuerza: { value: 0 },
+    uOndaColor: { value: new THREE.Color("#32ed4e") },
   },
   vertexShader: /* glsl */ `
     uniform mat4 textureMatrix;
@@ -52,6 +55,9 @@ const ESPEJO = {
     uniform vec3 uLuzColor[3];
     uniform mat4 uCubosInv;
     uniform float uSombra;
+    uniform float uOnda;
+    uniform float uOndaFuerza;
+    uniform vec3 uOndaColor;
     varying vec4 vUv;
     varying vec3 vMundo;
 
@@ -87,6 +93,10 @@ const ESPEJO = {
       float sombra = (1.0 - smoothstep(0.0, 0.75, borde)) * uSombra;
 
       vec3 c = reflejo * color * fresnel * (1.0 - 0.5 * sombra) + luz * 0.11 * (1.0 - 0.9 * sombra);
+
+      // Onda de luz: un anillo que se abre desde los cubos (latido final y medianoche).
+      float aOnda = (length(local.xz * vec2(0.55, 1.0)) - uOnda) / (0.1 + uOnda * 0.06);
+      c += uOndaColor * exp(-aOnda * aOnda) * uOndaFuerza;
       float lejos = smoothstep(18.0, 110.0, length(vMundo.xz));
       gl_FragColor = vec4(mix(c, uHorizonte, lejos), 1.0);
       #include <tonemapping_fragment>
@@ -127,7 +137,7 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
   pmrem.dispose();
 
   const camara = new THREE.PerspectiveCamera(FOV, 1, 0.1, 300);
-  const toma = { acercar: 1, mirarY: 0, subir: 0 }; // lo anima GSAP durante el festejo
+  const toma = { acercar: 1, mirarY: 0, subir: 0, temblor: 0 }; // lo anima GSAP durante el festejo
   let distancia = 9;
 
   escena.add(new THREE.AmbientLight(0xffffff, 0.25));
@@ -160,20 +170,107 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
   );
   escena.add(cielo);
 
-  // --- Estrellas ---
+  // --- Estrellas: cada una titila a su ritmo ---
   const N_ESTRELLAS = 1600;
   const puntosCielo = new Float32Array(N_ESTRELLAS * 3);
+  const semillas = new Float32Array(N_ESTRELLAS);
   for (let i = 0; i < N_ESTRELLAS; i++) {
     const v = new THREE.Vector3().randomDirection();
     v.y = Math.abs(v.y); // solo sobre el horizonte; el piso las refleja
     v.multiplyScalar(60 + Math.random() * 50);
     puntosCielo.set([v.x, v.y, v.z], i * 3);
+    semillas[i] = Math.random();
   }
+  const uEstrellas = { uTiempo: { value: 0 }, uEscala: { value: 1 }, uBrillo: { value: 1 } };
   const estrellas = new THREE.Points(
-    new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(puntosCielo, 3)),
-    new THREE.PointsMaterial({ color: 0xcfd8ff, size: 0.22, transparent: true, opacity: 0.8, depthWrite: false }),
+    new THREE.BufferGeometry()
+      .setAttribute("position", new THREE.BufferAttribute(puntosCielo, 3))
+      .setAttribute("aSemilla", new THREE.BufferAttribute(semillas, 1)),
+    new THREE.ShaderMaterial({
+      uniforms: uEstrellas,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: /* glsl */ `
+        attribute float aSemilla;
+        uniform float uTiempo;
+        uniform float uEscala;
+        varying float vBrillo;
+        void main() {
+          // Unas pocas estrellas son grandes y brillantes; la mayoría, pequeñas.
+          float grande = pow(aSemilla, 6.0);
+          float titila = 0.72 + 0.28 * sin(uTiempo * (0.6 + aSemilla * 2.4) + aSemilla * 80.0);
+          vBrillo = (0.45 + 0.55 * grande) * titila;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = max(1.2, (0.16 + 0.34 * grande) * uEscala / -mv.z);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uBrillo;
+        varying float vBrillo;
+        void main() {
+          float d = length(gl_PointCoord - 0.5);
+          float a = smoothstep(0.5, 0.1, d) * vBrillo * uBrillo;
+          gl_FragColor = vec4(vec3(0.81, 0.85, 1.0) * 1.25, a);
+        }`,
+    }),
   );
+  estrellas.frustumCulled = false;
   escena.add(estrellas);
+
+  // --- Estrella fugaz: cruza el cielo cada tanto mientras se espera ---
+  const fugaz = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.ShaderMaterial({
+      uniforms: { uAlfa: { value: 0 } },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uAlfa;
+        varying vec2 vUv;
+        void main() {
+          // Cabeza brillante a la derecha (u = 1) y cola que se apaga hacia atrás.
+          float cola = pow(vUv.x, 2.5);
+          float ancho = 1.0 - smoothstep(0.0, 0.5, abs(vUv.y - 0.5));
+          gl_FragColor = vec4(vec3(0.85, 0.92, 1.0) * 2.2, cola * ancho * uAlfa);
+        }`,
+    }),
+  );
+  fugaz.scale.set(7, 0.09, 1);
+  fugaz.visible = false;
+  fugaz.frustumCulled = false;
+  escena.add(fugaz);
+  let proximaFugaz = null;
+  function lanzarFugaz() {
+    // Cruza en diagonal, de arriba hacia el horizonte, por un lado u otro del cielo.
+    const lado = Math.random() < 0.5 ? -1 : 1;
+    const alto = TAN * (distancia + 45);
+    const x0 = lado * alto * camara.aspect * (0.15 + Math.random() * 0.75);
+    const y0 = 6 + Math.random() * 5;
+    // Baja hacia el centro del cielo, más horizontal que vertical.
+    const angulo = -Math.PI / 2 - lado * (0.9 + Math.random() * 0.35);
+    const largo = 8 + Math.random() * 5;
+    fugaz.position.set(x0, y0, -45);
+    fugaz.rotation.z = angulo;
+    fugaz.visible = true;
+    gsap
+      .timeline({ onComplete: () => (fugaz.visible = false) })
+      .to(fugaz.position, { x: x0 + Math.cos(angulo) * largo, y: y0 + Math.sin(angulo) * largo, duration: 0.85, ease: "power1.in" })
+      .fromTo(fugaz.material.uniforms.uAlfa, { value: 0 }, { value: 1, duration: 0.2, ease: "power1.out" }, 0)
+      .to(fugaz.material.uniforms.uAlfa, { value: 0, duration: 0.4, ease: "power1.in" }, 0.45);
+    programarFugaz();
+  }
+  function programarFugaz(primera = false) {
+    proximaFugaz?.kill();
+    proximaFugaz = gsap.delayedCall(primera ? 5 : 7 + Math.random() * 9, lanzarFugaz);
+  }
 
   // --- Piso espejo: refleja los cubos, los orbes y los fuegos ---
   const piso = new Reflector(new THREE.CircleGeometry(148, 64), {
@@ -189,6 +286,13 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
   piso.rotation.x = -Math.PI / 2;
   piso.position.y = PISO;
   escena.add(piso);
+  // En el reflejo las estrellas van muy tenues: difuminadas se verían como manchas en el piso.
+  const reflejar = piso.onBeforeRender;
+  piso.onBeforeRender = function (...args) {
+    uEstrellas.uBrillo.value = 0.22;
+    reflejar.apply(this, args);
+    uEstrellas.uBrillo.value = 1;
+  };
 
   // --- Cubos del año ---
   const cubos = crearCubos(renderer.capabilities.getMaxAnisotropy());
@@ -275,11 +379,14 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
     const bajo = camara.aspect >= 1 && h < 700 ? 1.2 : 1;
     distancia = Math.max(8.5, cubos.ancho / ocupar / (2 * TAN * camara.aspect)) * bajo;
     fuegos.escala((h * pixeles) / (2 * TAN));
+    uEstrellas.uEscala.value = (h * pixeles) / (2 * TAN);
     if (reducir) pintar();
   }
 
   function pintar() {
-    camara.position.set(0, ALTURA_CAMARA, distancia * toma.acercar);
+    // Vaivén lento de la cámara: da profundidad aunque nadie mueva el puntero (p. ej. en celular).
+    const vaiven = reducir ? 0 : Math.sin(t * 0.17) * 0.4;
+    camara.position.set(vaiven, ALTURA_CAMARA + toma.temblor, distancia * toma.acercar);
     camara.lookAt(0, -0.3 + toma.mirarY, 0);
     // «subir» desplaza la imagen (en píxeles) para centrar los cubos en el espacio
     // que dejan libre la cuenta y el pie de la página.
@@ -314,6 +421,7 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
     t += dt;
     moverOrbes(t);
     estrellas.rotation.y += dt * 0.008;
+    uEstrellas.uTiempo.value = t;
     cubos.grupo.position.y = Math.sin(t * 0.8) * 0.06;
     fuegos.actualizar(dt, t);
     confeti.actualizar(dt, t);
@@ -339,7 +447,23 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
       girarY(INCLINACION.y + (e.clientX / window.innerWidth - 0.5) * 0.35);
       girarX(INCLINACION.x + (e.clientY / window.innerHeight - 0.5) * 0.16);
     });
+    programarFugaz(true);
   }
+
+  /** Onda de luz sobre el piso, desde los cubos. `fuerte`: la de medianoche. */
+  function onda(fuerte) {
+    gsap.fromTo(uPiso.uOnda, { value: 0.6 }, { value: fuerte ? 26 : 7, duration: fuerte ? 2.4 : 0.95, ease: "power2.out", overwrite: true });
+    gsap.fromTo(uPiso.uOndaFuerza, { value: fuerte ? 1.6 : 0.55 }, { value: 0, duration: fuerte ? 2.4 : 0.95, ease: "power1.out", overwrite: true });
+  }
+
+  /** Índice del cubo bajo el punto de la pantalla, o -1. */
+  function cuboEn(clienteX, clienteY) {
+    puntero.set((clienteX / window.innerWidth) * 2 - 1, -(clienteY / window.innerHeight) * 2 + 1);
+    rayo.setFromCamera(puntero, camara);
+    const toque = rayo.intersectObjects(cubos.cuerpos, false)[0];
+    return toque ? toque.object.userData.indice : -1;
+  }
+  let cubosListos = reducir;
 
   let bajarRitmo = null;
   const rayo = new THREE.Raycaster();
@@ -359,7 +483,9 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
       gsap.from(toma, { acercar: 1.35, duration: 2.2, ease: "power3.out" });
       // La sombra aparece cuando los cubos tocan el piso.
       gsap.fromTo(uPiso.uSombra, { value: 0 }, { value: 1, duration: 0.9, delay: 0.9, ease: "power2.out" });
-      return cubos.entrada();
+      return cubos.entrada().then(() => {
+        cubosListos = true;
+      });
     },
 
     /** Gira los cubos hasta `anio`; la promesa se cumple cuando el último llega. */
@@ -368,7 +494,12 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
       const rapido = opciones?.rapido;
       if (!rapido) gsap.to(toma, { acercar: 0.9, duration: 2.6, ease: "power2.inOut", overwrite: true });
       await cubos.girarA(anio, opciones);
-      if (!rapido) cubos.golpe();
+      if (!rapido) {
+        cubos.golpe();
+        // El año cae en su sitio: onda de luz en el piso y un leve temblor de la cámara.
+        onda(true);
+        gsap.fromTo(toma, { temblor: 0.07 }, { temblor: 0, duration: 0.7, ease: "elastic.out(1.2, 0.25)" });
+      }
     },
 
     /** Enciende o apaga los fuegos artificiales y abre la toma para verlos. */
@@ -376,6 +507,7 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
       if (reducir) return;
       bajarRitmo?.kill();
       if (encendido) {
+        proximaFugaz?.kill();
         fuegos.salva(7, 0.8);
         fuegos.ritmo(2.2);
         confeti.lanzar();
@@ -385,6 +517,7 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
       } else {
         fuegos.ritmo(0);
         confeti.detener();
+        programarFugaz();
         gsap.to(toma, { acercar: 1, mirarY: 0, duration: 1.2, ease: "power2.inOut", overwrite: true });
       }
     },
@@ -398,6 +531,20 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
       } else {
         gsap.to(toma, { subir, duration: 0.9, ease: "power2.out" });
       }
+    },
+
+    /** true si en ese punto de la pantalla hay un cubo (para cambiar el cursor). */
+    hayCubo(clienteX, clienteY) {
+      return cubosListos && !reducir && cuboEn(clienteX, clienteY) >= 0;
+    },
+
+    /** Si se tocó un cubo, salta y da una vuelta. Devuelve true si había cubo. */
+    tocarCubo(clienteX, clienteY) {
+      if (reducir || !cubosListos) return false;
+      const i = cuboEn(clienteX, clienteY);
+      if (i < 0) return false;
+      cubos.saltar(i);
+      return true;
     },
 
     /** Lanza un cohete hacia el punto del cielo que se tocó. Devuelve false si se tocó el piso. */
@@ -418,6 +565,7 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
     tic() {
       if (reducir) return;
       gsap.fromTo(cubos.grupo.scale, { x: 1.06, y: 1.06, z: 1.06 }, { x: 1, y: 1, z: 1, duration: 0.5, ease: "power2.out" });
+      onda(false);
     },
   };
 }

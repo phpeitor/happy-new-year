@@ -2,9 +2,12 @@ import "@fontsource/oswald/latin-500.css";
 import "@fontsource/oswald/latin-600.css";
 import "./style.css";
 import gsap from "gsap";
+import { SplitText } from "gsap/SplitText";
 import { calcularMeta, partes } from "./tiempo.js";
 import { crearEscena } from "./escena.js";
 import { sonido } from "./sonido.js";
+
+gsap.registerPlugin(SplitText);
 
 const $ = (id) => document.getElementById(id);
 const cuenta = $("cuenta");
@@ -68,11 +71,21 @@ const pie = document.querySelector(".pie");
 function encuadrar() {
   if (!escena) return;
   const cuentaVisible = !llegado && !festejando;
-  const arriba = cuentaVisible ? cuenta.getBoundingClientRect().bottom : 0;
+  const arriba = cuentaVisible ? zoom.getBoundingClientRect().bottom : 0;
   const abajo = window.innerHeight - pie.getBoundingClientRect().top;
   escena.encuadre(arriba, abajo);
 }
-window.addEventListener("resize", encuadrar);
+window.addEventListener("resize", () => {
+  medirZoom();
+  encuadrar();
+});
+
+/** Zoom de los últimos 10 segundos: el mayor que entra en el ancho de la pantalla. */
+const zoom = document.querySelector(".cuenta__zoom");
+function medirZoom() {
+  const cabe = (window.innerWidth - 24) / zoom.offsetWidth;
+  cuenta.style.setProperty("--zoom-final", Math.min(1.45, cabe).toFixed(3));
+}
 
 function encender(si) {
   titulo.classList.toggle("encendido", si);
@@ -80,9 +93,34 @@ function encender(si) {
   // El mensaje del saludo aparece recién cuando llega el año.
   mensaje.hidden = !(si && mensaje.textContent);
   if (si && !reducir && !mensaje.hidden) {
-    gsap.fromTo(mensaje, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.8, delay: 0.3, ease: "power2.out" });
+    gsap.fromTo(mensaje, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.8, delay: 0.7, ease: "power2.out" });
   }
+  letras(si);
   encuadrar();
+}
+
+/** Al llegar el año, el título entra letra por letra, volteando como los cubos. */
+let partido = null;
+function letras(si) {
+  partido?.revert(); // corta la animación anterior y deja el título como texto simple
+  partido = null;
+  if (!si || reducir) return;
+  // aria "auto": el lector de pantalla sigue leyendo el título entero, no letra por letra.
+  const actual = (partido = SplitText.create(titulo, { type: "chars", charsClass: "letra", aria: "auto" }));
+  gsap.from(actual.chars, {
+    opacity: 0,
+    y: 22,
+    rotationX: -90,
+    transformPerspective: 400,
+    duration: 0.6,
+    ease: "back.out(1.8)",
+    stagger: 0.035,
+    onComplete() {
+      if (partido !== actual) return;
+      actual.revert();
+      partido = null;
+    },
+  });
 }
 
 async function celebrar() {
@@ -203,9 +241,37 @@ function quitarPista() {
     },
   });
 }
-$("escena").addEventListener("click", (e) => {
-  if (escena?.lanzarEn(e.clientX, e.clientY)) quitarPista();
+const lienzo = $("escena");
+lienzo.addEventListener("click", (e) => {
+  if (!escena) return;
+  // Tocar un cubo lo hace saltar; tocar el cielo lanza un cohete.
+  if (escena.tocarCubo(e.clientX, e.clientY)) {
+    sonido.tic();
+  } else if (escena.lanzarEn(e.clientX, e.clientY)) {
+    marcarToque(e.clientX, e.clientY);
+    quitarPista();
+  }
 });
+
+// Con ratón, el cursor avisa que los cubos se pueden tocar.
+lienzo.addEventListener("pointermove", (e) => {
+  if (e.pointerType !== "mouse" || !escena) return;
+  lienzo.classList.toggle("sobre-cubo", escena.hayCubo(e.clientX, e.clientY));
+});
+
+/** Aro que confirma al instante dónde se tocó, mientras el cohete sube hasta ahí. */
+function marcarToque(x, y) {
+  const aro = document.createElement("span");
+  aro.className = "toque";
+  aro.style.left = `${x}px`;
+  aro.style.top = `${y}px`;
+  document.body.append(aro);
+  gsap.fromTo(
+    aro,
+    { scale: 0.2, opacity: 0.9 },
+    { scale: 1, opacity: 0, duration: 0.65, ease: "power2.out", onComplete: () => aro.remove() },
+  );
+}
 
 // ---------- Teclado ----------
 document.addEventListener("keydown", (e) => {
@@ -240,6 +306,7 @@ const campoDe = $("campoDe");
 const campoMensaje = $("campoMensaje");
 const campoEnlace = $("campoEnlace");
 const masOpciones = $("masOpciones");
+const cuentaMensaje = $("cuentaMensaje");
 let textoSaludo = "";
 const botonCopiar = $("copiar");
 
@@ -252,16 +319,47 @@ function armarEnlace() {
   if (d) destino.searchParams.set("de", d);
   if (m) destino.searchParams.set("msg", m);
   campoEnlace.value = destino.href;
+  // Vista previa y contador del mensaje.
+  $("previaPara").textContent = p && d ? `Para ${p}, de ${d}` : p ? `Para ${p}` : d ? `De parte de ${d}` : "";
+  $("previaTitulo").textContent = `Happy New Year ${anio}`;
+  $("previaMsg").textContent = m;
+  const tope = campoMensaje.maxLength;
+  cuentaMensaje.textContent = `${campoMensaje.value.length}/${tope}`;
+  cuentaMensaje.classList.toggle("al-tope", campoMensaje.value.length >= tope);
   textoSaludo = `${p ? `${p}, ` : ""}¡Feliz Año Nuevo ${anio}! 🥂`;
   $("porWhatsapp").href = `https://wa.me/?text=${encodeURIComponent(`${textoSaludo} ${destino.href}`)}`;
 }
 
 $("compartir").addEventListener("click", () => {
   armarEnlace();
-  botonCopiar.textContent = "Copiar enlace";
+  rotularCopiar(false);
   if (dialogo.showModal) dialogo.showModal();
   else dialogo.setAttribute("open", "");
+  if (reducir) return;
+  // En celular sube desde abajo; en escritorio aparece creciendo desde el centro.
+  const hoja = window.matchMedia("(max-width: 560px)").matches;
+  gsap.fromTo(
+    dialogo,
+    hoja ? { y: 60, opacity: 0 } : { y: 14, scale: 0.95, opacity: 0 },
+    { y: 0, scale: 1, opacity: 1, duration: 0.35, ease: "power3.out", clearProps: "transform,opacity" },
+  );
+  gsap.from(dialogo.querySelectorAll(".campo, .previa, .dialogo__botones"), {
+    y: 10,
+    opacity: 0,
+    duration: 0.3,
+    delay: 0.08,
+    stagger: 0.04,
+    ease: "power2.out",
+    clearProps: "transform,opacity",
+  });
 });
+
+let volverCopiar = null;
+function rotularCopiar(copiado) {
+  volverCopiar?.kill();
+  botonCopiar.textContent = copiado ? "¡Copiado!" : "Copiar enlace";
+  botonCopiar.classList.toggle("hecho", copiado);
+}
 campoPara.addEventListener("input", armarEnlace);
 campoDe.addEventListener("input", armarEnlace);
 campoMensaje.addEventListener("input", armarEnlace);
@@ -287,7 +385,13 @@ botonCopiar.addEventListener("click", async () => {
       copiado = false;
     }
   }
-  botonCopiar.textContent = copiado ? "¡Copiado!" : "Copia el enlace de arriba";
+  if (copiado) {
+    rotularCopiar(true);
+    anuncio.textContent = "Enlace copiado";
+    volverCopiar = gsap.delayedCall(2.5, rotularCopiar, [false]);
+  } else {
+    botonCopiar.textContent = "Copia el enlace de arriba";
+  }
 });
 
 // ---------- Cuenta regresiva ----------
@@ -298,6 +402,12 @@ function pintarCuenta() {
   if (resto <= 0) return llegar();
 
   const p = partes(resto);
+  // Las unidades que ya se agotaron (00 días, luego 00 horas…) se atenúan.
+  let agotada = true;
+  for (const clave of ["d", "h", "m"]) {
+    agotada = agotada && p[clave] === 0;
+    cajas[clave].parentElement.classList.toggle("agotada", agotada);
+  }
   for (const clave of ["d", "h", "m", "s"]) {
     if (p[clave] === visto[clave]) continue;
     const primera = visto[clave] === -1;
@@ -318,7 +428,11 @@ function pintarCuenta() {
     }
     // Últimos 10 segundos: la cuenta crece, los cubos laten y suena el pitido.
     if (clave === "s" && p.total <= 10) {
-      cuenta.classList.add("final");
+      if (!cuenta.classList.contains("final")) {
+        medirZoom();
+        cuenta.classList.add("final");
+        setTimeout(encuadrar, 650); // cuando termina de crecer
+      }
       if (!festejando) {
         escena?.tic();
         if (!primera) sonido.tic(p.total === 1);
@@ -365,6 +479,11 @@ async function iniciar() {
   rotularBoton();
   if (escena) entrada = escena.entrada();
   document.body.classList.add("listo");
+  if (!reducir) {
+    // La interfaz entra por partes: las fichas de la cuenta y el pie suben a su sitio, en cascada.
+    gsap.from(".caja", { y: 18, duration: 0.7, delay: 0.15, stagger: 0.07, ease: "back.out(1.7)", clearProps: "transform" });
+    gsap.from(".pie > *", { y: 22, duration: 0.7, delay: 0.35, stagger: 0.08, ease: "power3.out", clearProps: "transform" });
+  }
 
   if (escena && !reducir) {
     const tocar = window.matchMedia("(pointer: coarse)").matches ? "Toca" : "Haz clic en";

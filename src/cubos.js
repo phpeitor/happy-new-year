@@ -33,7 +33,11 @@ class Cubo {
     this.texturas = texturas;
     this.cuarto = 0;
     this.digito = 0;
+    // `raiz` lleva la posición y el salto; `grupo`, dentro, solo el giro que cambia el dígito.
+    // Así el salto puede girar sobre el eje vertical sin torcer el giro de los dígitos.
+    this.raiz = new THREE.Group();
     this.grupo = new THREE.Group();
+    this.raiz.add(this.grupo);
     this.cuerpo = new THREE.Mesh(geometria, material);
     this.grupo.add(this.cuerpo);
 
@@ -83,6 +87,22 @@ class Cubo {
       overwrite: true,
     });
   }
+
+  /** Salto con una vuelta completa, al tocar el cubo. */
+  saltar() {
+    if (this.saltando) return;
+    this.saltando = true;
+    const { position, rotation, scale } = this.raiz;
+    gsap
+      .timeline({ onComplete: () => ((this.saltando = false), (rotation.y = 0)) })
+      // Se agacha, salta girando y rebota al caer: aplastar y estirar le da peso.
+      .to(scale, { x: 1.08, y: 0.86, z: 1.08, duration: 0.09, ease: "power2.out" })
+      .to(scale, { x: 0.95, y: 1.1, z: 0.95, duration: 0.14, ease: "power2.out" })
+      .to(position, { y: 0.95, duration: 0.3, ease: "power2.out" }, "<")
+      .to(rotation, { y: Math.PI * 2, duration: 0.74, ease: "power2.inOut" }, "<")
+      .to(position, { y: 0, duration: 0.5, ease: "bounce.out" }, ">-0.44")
+      .to(scale, { x: 1, y: 1, z: 1, duration: 0.5, ease: "elastic.out(1, 0.5)" }, "<0.14");
+  }
 }
 
 /** Los cuatro cubos del año: tres grises y el último verde. */
@@ -102,8 +122,9 @@ export function crearCubos(anisotropia) {
   const paso = LADO + SEPARACION;
   const cubos = [0, 1, 2, 3].map((i) => {
     const cubo = new Cubo(geometria, i === 3 ? verde : gris, texturas);
-    cubo.grupo.position.x = (i - 1.5) * paso;
-    grupo.add(cubo.grupo);
+    cubo.raiz.position.x = (i - 1.5) * paso;
+    cubo.cuerpo.userData.indice = i;
+    grupo.add(cubo.raiz);
     return cubo;
   });
 
@@ -112,6 +133,13 @@ export function crearCubos(anisotropia) {
   return {
     grupo,
     ancho: paso * 4 - SEPARACION,
+    /** Las mallas de los cubos, para saber cuál se tocó. */
+    cuerpos: cubos.map((c) => c.cuerpo),
+
+    /** El cubo `i` salta y da una vuelta. */
+    saltar(i) {
+      cubos[i]?.saltar();
+    },
 
     mostrar(anio) {
       digitos(anio).forEach((d, i) => cubos[i].poner(d));

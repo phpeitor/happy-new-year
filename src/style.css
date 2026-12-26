@@ -42,7 +42,9 @@ body {
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
-  padding: clamp(18px, 5vh, 56px) 16px clamp(20px, 6vh, 60px);
+  /* Con muesca o barra de gestos (celular), la interfaz respeta el área segura. */
+  padding: calc(clamp(18px, 5vh, 56px) + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+    calc(clamp(20px, 6vh, 60px) + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.8s ease;
@@ -65,17 +67,28 @@ body.listo .ui {
 /* ---------- Cuenta regresiva: fichas pequeñas, como los cubos del año ---------- */
 .cuenta {
   text-align: center;
+}
+
+.cuenta__zoom {
   transform-origin: top center;
   transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/* Últimos 10 segundos: la cuenta gana protagonismo. */
-.cuenta.final {
-  transform: scale(1.45);
+/* Últimos 10 segundos: la cuenta gana protagonismo.
+   --zoom-final lo calcula main.js para que nunca se salga de la pantalla;
+   en pantallas angostas además baja, para no chocar con los botones de la esquina. */
+.cuenta.final .cuenta__zoom {
+  transform: translateY(var(--baja-final, 0px)) scale(var(--zoom-final, 1.45));
+}
+
+@media (max-width: 560px) {
+  .cuenta {
+    --baja-final: 46px;
+  }
 }
 
 .cuenta__rotulo {
-  font-size: 0.7rem;
+  font-size: 0.76rem;
   font-weight: 500;
   letter-spacing: 0.34em;
   text-transform: uppercase;
@@ -113,8 +126,17 @@ body.listo .ui {
   color: #fff;
 }
 
+.caja {
+  transition: opacity 0.6s ease;
+}
+
+/* Unidades que ya se agotaron (p. ej. 00 días): se atenúan para que la vista vaya a lo que corre. */
+.caja.agotada {
+  opacity: 0.38;
+}
+
 .caja__txt {
-  font-size: 0.58rem;
+  font-size: 0.68rem;
   font-weight: 500;
   letter-spacing: 0.2em;
   text-transform: uppercase;
@@ -181,7 +203,31 @@ body.listo .ui {
   transition:
     border-color 0.25s ease,
     color 0.25s ease,
-    box-shadow 0.25s ease;
+    background-color 0.25s ease,
+    box-shadow 0.25s ease,
+    transform 0.12s ease-out;
+}
+
+/* Acción principal de la página: enviar el saludo. */
+.accion--principal {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-color: rgb(50 237 78 / 0.6);
+  background: rgb(50 237 78 / 0.14);
+  color: var(--lima);
+}
+
+.accion,
+.control {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Respuesta inmediata al presionar. */
+.accion:active,
+.control:active {
+  transform: scale(0.95);
 }
 
 .accion:hover,
@@ -239,8 +285,8 @@ body.listo .ui {
 /* ---------- Controles de la esquina: sonido y pantalla completa ---------- */
 .controles {
   position: fixed;
-  top: 14px;
-  right: 14px;
+  top: calc(14px + env(safe-area-inset-top));
+  right: calc(14px + env(safe-area-inset-right));
   display: flex;
   gap: 8px;
   transition: opacity 0.6s ease;
@@ -259,7 +305,8 @@ body.listo .ui {
   backdrop-filter: blur(8px);
   transition:
     border-color 0.25s ease,
-    color 0.25s ease;
+    color 0.25s ease,
+    transform 0.12s ease-out;
 }
 
 .control[hidden] {
@@ -301,8 +348,8 @@ body.listo .ui {
 
 .cancion {
   position: fixed;
-  top: 66px;
-  right: 16px;
+  top: calc(66px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
   font-size: 0.72rem;
   font-weight: 500;
   letter-spacing: 0.1em;
@@ -322,6 +369,30 @@ body.reposo .cancion {
   letter-spacing: 0.04em;
   color: var(--texto);
   overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+/* Las letras del título entran una a una al llegar el año (SplitText). */
+.titulo .letra {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+/* Sobre un cubo el cursor avisa que se puede tocar. */
+#escena.sobre-cubo {
+  cursor: pointer;
+}
+
+/* Aro que marca dónde se tocó el cielo, mientras el cohete sube. */
+.toque {
+  position: fixed;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border: 2px solid var(--lima);
+  border-radius: 50%;
+  box-shadow: 0 0 14px rgb(200 255 124 / 0.6);
+  pointer-events: none;
 }
 
 .pista {
@@ -419,9 +490,132 @@ body.listo .carga {
 }
 
 .dialogo__caja {
+  position: relative;
   display: grid;
   gap: 14px;
   padding: 22px;
+}
+
+.dialogo__cerrar {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #a9adb6;
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.dialogo__cerrar:hover,
+.dialogo__cerrar:focus-visible {
+  color: var(--texto);
+  background: rgb(255 255 255 / 0.08);
+}
+
+.dialogo__cerrar:focus-visible {
+  outline: 2px solid var(--verde);
+  outline-offset: 2px;
+}
+
+.dialogo h2 {
+  padding-right: 44px;
+}
+
+.campo__fila {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.campo__cuenta {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+}
+
+.campo__cuenta.al-tope {
+  color: #ffd600;
+}
+
+/* Vista previa del saludo */
+.previa {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  padding: 14px 12px 16px;
+  border: 1px dashed rgb(255 255 255 / 0.18);
+  border-radius: 12px;
+  background: radial-gradient(120% 140% at 50% 120%, rgb(50 237 78 / 0.13), transparent 60%), #06070b;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.previa__rotulo {
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #a9adb6;
+  margin-bottom: 4px;
+}
+
+.previa__para {
+  font-size: 0.9rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--lima);
+}
+
+.previa__para:empty,
+.previa__msg:empty {
+  display: none;
+}
+
+.previa__titulo {
+  font-size: 1.3rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #fff;
+  text-shadow: 0 0 16px rgb(200 255 124 / 0.7);
+}
+
+.previa__msg {
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+/* Copiado: el botón lo confirma en verde. */
+.accion.hecho {
+  border-color: var(--verde);
+  color: var(--verde);
+}
+
+/* En celular el diálogo sube desde abajo, al alcance del pulgar. */
+@media (max-width: 560px) {
+  .dialogo {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 92dvh;
+    border-radius: 18px 18px 0 0;
+    border-bottom: 0;
+  }
+
+  .dialogo__caja {
+    padding-bottom: calc(22px + env(safe-area-inset-bottom));
+  }
+
+  .dialogo__botones .accion {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
 }
 
 .dialogo h2 {
@@ -508,9 +702,16 @@ body.listo .carga {
   }
 
   .ui,
-  .cuenta,
+  .cuenta__zoom,
+  .caja,
   .titulo,
-  .accion {
+  .accion,
+  .control {
     transition: none;
+  }
+
+  .accion:active,
+  .control:active {
+    transform: none;
   }
 }

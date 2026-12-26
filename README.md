@@ -30,6 +30,9 @@ Sin framework y sin servidor: se compila a una carpeta estática.
 - **Festejo automático** al llegar a cero: fuegos artificiales de partículas, confeti y campanas.
 - **Piso pulido** que refleja la escena, con sombra de contacto y la luz de los orbes.
 - **Toca el cielo** (o haz clic) para lanzar un cohete a ese punto.
+- **Toca un cubo** y salta dando una vuelta. Con ratón, el cursor avisa que se puede tocar.
+- **Cielo vivo.** Las estrellas titilan, cada tanto cruza una estrella fugaz y la cámara se mece despacio.
+- **Onda de luz** en el piso con cada latido de los últimos 10 segundos, y una grande cuando el año cae en su sitio.
 - **Saludo personalizado.** El botón «Compartir» arma un enlace con destinatario, remitente y mensaje, y lo envía por WhatsApp.
 - **Sonido opcional**, sintetizado con Web Audio (sin archivos), más una canción de fondo si se instala.
 - **Pantalla completa** para proyectarlo: la pantalla no se apaga y los botones se esconden solos.
@@ -68,7 +71,7 @@ Los textos del enlace se escriben como texto plano, nunca como HTML.
 
 ## 🧱 Arquitectura
 
-Un módulo por responsabilidad. `main.js` es el único que toca el DOM; `escena.js` es el único que conoce Three.js. Se comunican por una interfaz pequeña (`mostrar`, `girarA`, `festejo`, `lanzarEn`, `encuadre`).
+Un módulo por responsabilidad. `main.js` es el único que toca el DOM; `escena.js` es el único que conoce Three.js. Se comunican por una interfaz pequeña (`mostrar`, `girarA`, `festejo`, `lanzarEn`, `tocarCubo`, `encuadre`).
 
 ```mermaid
 flowchart TD
