@@ -472,11 +472,6 @@ function pintarCuenta() {
     const primera = visto[clave] === -1;
     visto[clave] = p[clave];
     cajas[clave].textContent = String(p[clave]).padStart(2, "0");
-    if (clave === "s") {
-      // La cuenta también se ve en la pestaña del navegador.
-      const dos = (n) => String(n).padStart(2, "0");
-      document.title = `${p.d ? `${p.d}d ` : ""}${dos(p.h)}:${dos(p.m)}:${dos(p.s)} · Happy New Year ${anio}`;
-    }
     if (!reducir && !primera) {
       // Cada ficha voltea al cambiar, como los cubos del año.
       gsap.fromTo(
