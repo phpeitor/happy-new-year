@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description" content="Cuenta regresiva y saludo de Año Nuevo en 3D." />
   <meta name="theme-color" content="#06070b" />
   <meta property="og:type" content="website" />
@@ -20,12 +20,15 @@
 
   <main class="ui">
     <section class="cuenta" id="cuenta" role="timer" aria-label="Cuenta regresiva para el Año Nuevo">
+      <!-- El zoom de los últimos 10 segundos va en esta capa, aparte de la que anima GSAP -->
+      <div class="cuenta__zoom">
       <p class="cuenta__rotulo" id="rotulo"></p>
       <div class="cuenta__cajas">
         <div class="caja"><span class="caja__num" data-parte="d">00</span><span class="caja__txt">días</span></div>
         <div class="caja"><span class="caja__num" data-parte="h">00</span><span class="caja__txt">horas</span></div>
         <div class="caja"><span class="caja__num" data-parte="m">00</span><span class="caja__txt">min</span></div>
         <div class="caja"><span class="caja__num" data-parte="s">00</span><span class="caja__txt">seg</span></div>
+      </div>
       </div>
     </section>
 
@@ -38,7 +41,12 @@
       <p class="mensaje" id="mensaje" hidden></p>
       <div class="botones">
         <button class="accion" id="accion" type="button">Ver adelanto</button>
-        <button class="accion" id="compartir" type="button">Compartir</button>
+        <button class="accion accion--principal" id="compartir" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m22 2-7 20-4-9-9-4z" /><path d="M22 2 11 13" />
+          </svg>
+          Compartir
+        </button>
       </div>
       <p class="pista" id="pista" hidden></p>
     </footer>
@@ -64,17 +72,29 @@
 
   <dialog class="dialogo" id="dialogo" aria-labelledby="dialogoTitulo">
     <form method="dialog" class="dialogo__caja">
+      <button class="dialogo__cerrar" value="cerrar" aria-label="Cerrar">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+      </button>
       <h2 id="dialogoTitulo">Envía tu saludo</h2>
       <p class="dialogo__ayuda">Quien abra el enlace verá el saludo con estos nombres.</p>
       <label class="campo">Para
-        <input id="campoPara" type="text" maxlength="40" autocomplete="off" placeholder="Ej.: mi equipo" />
+        <input id="campoPara" type="text" autofocus maxlength="40" autocomplete="off" placeholder="Ej.: mi equipo" />
       </label>
       <label class="campo">De
         <input id="campoDe" type="text" maxlength="40" autocomplete="name" placeholder="Tu nombre" />
       </label>
-      <label class="campo">Mensaje (opcional)
+      <label class="campo"><span class="campo__fila">Mensaje (opcional) <span class="campo__cuenta" id="cuentaMensaje" aria-hidden="true">0/90</span></span>
         <input id="campoMensaje" type="text" maxlength="90" autocomplete="off" placeholder="Ej.: ¡Salud y éxitos para todos!" />
       </label>
+      <!-- Vista previa: así lo verá quien abra el enlace -->
+      <div class="previa" aria-live="polite">
+        <span class="previa__rotulo">Así se verá</span>
+        <p class="previa__para" id="previaPara"></p>
+        <p class="previa__titulo" id="previaTitulo"></p>
+        <p class="previa__msg" id="previaMsg"></p>
+      </div>
       <label class="campo">Enlace
         <input id="campoEnlace" type="text" readonly />
       </label>
@@ -82,7 +102,6 @@
         <a class="accion accion--verde" id="porWhatsapp" target="_blank" rel="noopener">WhatsApp</a>
         <button class="accion" id="copiar" type="button">Copiar enlace</button>
         <button class="accion" id="masOpciones" type="button" hidden>Más opciones</button>
-        <button class="accion accion--plano" value="cerrar">Cerrar</button>
       </div>
     </form>
   </dialog>
