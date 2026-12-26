@@ -53,6 +53,39 @@ function nota(frecuencia, { inicio = 0, duracion = 0.2, volumen = 0.2, tipo = "s
   osc.stop(t + duracion + 0.05);
 }
 
+/** Golpe grave: un tono que cae de `desde` a `hasta` Hz. */
+function bombo(desde, hasta, { inicio = 0, duracion = 0.3, volumen = 0.5 } = {}) {
+  const t = ctx.currentTime + inicio;
+  const osc = ctx.createOscillator();
+  const gan = ctx.createGain();
+  osc.frequency.setValueAtTime(desde, t);
+  osc.frequency.exponentialRampToValueAtTime(hasta, t + duracion);
+  gan.gain.setValueAtTime(0.0001, t);
+  gan.gain.exponentialRampToValueAtTime(volumen, t + 0.012);
+  gan.gain.exponentialRampToValueAtTime(0.0001, t + duracion);
+  osc.connect(gan).connect(salida);
+  osc.start(t);
+  osc.stop(t + duracion + 0.05);
+}
+
+/** Ráfaga de ruido filtrado que se apaga (estruendo o platillo, según el filtro). */
+function rafaga(tipo, desde, hasta, { duracion = 1, volumen = 0.4 } = {}) {
+  const t = ctx.currentTime;
+  const fuente = ctx.createBufferSource();
+  fuente.buffer = ruido;
+  fuente.loop = true;
+  const filtro = ctx.createBiquadFilter();
+  filtro.type = tipo;
+  filtro.frequency.setValueAtTime(desde, t);
+  filtro.frequency.exponentialRampToValueAtTime(hasta, t + duracion);
+  const gan = ctx.createGain();
+  gan.gain.setValueAtTime(volumen, t);
+  gan.gain.exponentialRampToValueAtTime(0.0001, t + duracion);
+  fuente.connect(filtro).connect(gan).connect(salida);
+  fuente.start(t, Math.random());
+  fuente.stop(t + duracion + 0.05);
+}
+
 export const sonido = {
   get activo() {
     return activo;
@@ -109,6 +142,35 @@ export const sonido = {
   tic(ultimo = false) {
     if (!activo) return;
     nota(ultimo ? 1320 : 880, { duracion: ultimo ? 0.35 : 0.12, volumen: 0.16, tipo: "triangle" });
+  },
+
+  /**
+   * Latido de la cuenta final («lub-dub»), más fuerte con cada segundo.
+   * Desde el 5 late a doble ritmo, como un corazón que se acelera.
+   */
+  latido(faltan) {
+    if (!activo) return;
+    const volumen = 0.3 + 0.045 * (10 - faltan);
+    const doble = faltan <= 5;
+    for (const inicio of doble ? [0, 0.5] : [0]) {
+      bombo(78, 42, { inicio, duracion: 0.22, volumen });
+      bombo(62, 38, { inicio: inicio + 0.15, duracion: 0.26, volumen: volumen * 0.7 });
+    }
+  },
+
+  /** El último segundo: la música baja casi a cero para que el golpe de medianoche se sienta. */
+  silencio() {
+    if (!activo || !musica) return;
+    gsap.to(musica, { volume: 0.04, duration: 0.3, ease: "power1.in", overwrite: true });
+  },
+
+  /** Golpe de medianoche: bombo profundo, estruendo y platillo; la música vuelve. */
+  golpe() {
+    if (!activo) return;
+    bombo(150, 28, { duracion: 1.6, volumen: 0.95 });
+    rafaga("lowpass", 3200, 120, { duracion: 1.8, volumen: 0.55 });
+    rafaga("highpass", 5000, 9000, { duracion: 2.8, volumen: 0.16 });
+    if (musica) gsap.to(musica, { volume: VOLUMEN_MUSICA, duration: 0.8, ease: "power1.out", overwrite: true });
   },
 
   /** Acorde de campanas al llegar el año. */

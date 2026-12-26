@@ -27,7 +27,10 @@ Sin framework y sin servidor: se compila a una carpeta estática.
 
 - **Cubos del año.** Cuatro cubos 3D muestran el año. A medianoche giran en cascada y cambian los dígitos que correspondan (también en un cambio de década).
 - **Cuenta regresiva** a la medianoche de **Perú (UTC-5)**, sin importar la zona horaria del equipo. En los últimos 10 segundos la cuenta crece y los cubos laten.
-- **Festejo automático** al llegar a cero: fuegos artificiales de partículas, confeti y campanas.
+- **Cuenta final con guion.** En los últimos 10 segundos el número pasa, gigante, al cielo; la escena se oscurece, los orbes se cierran y giran más rápido, y el último segundo queda todo a oscuras. Los cubos empiezan a girar antes del cero para que el año caiga en su sitio justo a medianoche.
+- **Festejo automático** al llegar a cero: destello, una salva ordenada (abanico, costados, corona), el **año escrito con chispas** en el cielo, confeti y campanas.
+- **Bienvenida con sonido.** Al abrir, invita a «Entrar con sonido» (el navegador solo deja sonar tras un toque). Si nadie elige en 12 segundos entra sola, sin sonido. No aparece dentro de un `iframe`.
+- **Sonido de la cuenta:** latido grave que se acelera desde el 5, un segundo de silencio antes del cero y un golpe profundo a medianoche.
 - **Piso pulido** que refleja la escena, con sombra de contacto y la luz de los orbes.
 - **Toca el cielo** (o haz clic) para lanzar un cohete a ese punto.
 - **Toca un cubo** y salta dando una vuelta. Con ratón, el cursor avisa que se puede tocar.
@@ -71,7 +74,7 @@ Los textos del enlace se escriben como texto plano, nunca como HTML.
 
 ## 🧱 Arquitectura
 
-Un módulo por responsabilidad. `main.js` es el único que toca el DOM; `escena.js` es el único que conoce Three.js. Se comunican por una interfaz pequeña (`mostrar`, `girarA`, `festejo`, `lanzarEn`, `tocarCubo`, `encuadre`).
+Un módulo por responsabilidad. `main.js` es el único que toca el DOM; `escena.js` es el único que conoce Three.js. Se comunican por una interfaz pequeña (`mostrar`, `girarA`, `numero`, `festejo`, `lanzarEn`, `tocarCubo`, `encuadre`).
 
 ```mermaid
 flowchart TD

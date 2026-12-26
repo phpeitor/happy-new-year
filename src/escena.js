@@ -16,6 +16,7 @@ const INCLINACION = { x: 0.09, y: -0.3 }; // la misma pose del diseño original
 const PISO = -0.66;
 const ALTURA_CAMARA = 1.35;
 const HORIZONTE = new THREE.Color(0.011, 0.017, 0.05); // color lineal del cielo en el horizonte
+const HORIZONTE_BASE = HORIZONTE.clone(); // el cielo se oscurece en la cuenta final y vuelve a este
 
 // Piso pulido. No es un espejo perfecto:
 // - refleja más a lo lejos y casi nada cerca de la cámara (efecto Fresnel);
@@ -33,7 +34,7 @@ const ESPEJO = {
     uLuzPos: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
     uLuzColor: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] },
     uCubosInv: { value: new THREE.Matrix4() },
-    uSombra: { value: 1 },
+    uSombra: { value: 0 }, // sube a 1 cuando los cubos tocan el piso
     uOnda: { value: 0 }, // radio de la onda de luz que recorre el piso
     uOndaFuerza: { value: 0 },
     uOndaColor: { value: new THREE.Color("#32ed4e") },
@@ -137,7 +138,11 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
   pmrem.dispose();
 
   const camara = new THREE.PerspectiveCamera(FOV, 1, 0.1, 300);
-  const toma = { acercar: 1, mirarY: 0, subir: 0, temblor: 0 }; // lo anima GSAP durante el festejo
+  const toma = { acercar: 1, mirarY: 0, subir: 0, temblor: 0 };
+  // Ánimo de la escena en la cuenta final: `tension` sube de 0 a 1 en los últimos 10 segundos
+  // (cielo más oscuro, orbes más cerca y más rápidos); `apagon` deja todo a oscuras el último segundo.
+  const animo = { tension: 0, apagon: 0 };
+  let anioVisto = 0; // lo anima GSAP durante el festejo
   let distancia = 9;
 
   escena.add(new THREE.AmbientLight(0xffffff, 0.25));
@@ -289,15 +294,49 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
   // En el reflejo las estrellas van muy tenues: difuminadas se verían como manchas en el piso.
   const reflejar = piso.onBeforeRender;
   piso.onBeforeRender = function (...args) {
-    uEstrellas.uBrillo.value = 0.22;
+    const brillo = uEstrellas.uBrillo.value;
+    uEstrellas.uBrillo.value = brillo * 0.22;
     reflejar.apply(this, args);
-    uEstrellas.uBrillo.value = 1;
+    uEstrellas.uBrillo.value = brillo;
   };
 
   // --- Cubos del año ---
   const cubos = crearCubos(renderer.capabilities.getMaxAnisotropy());
   cubos.grupo.rotation.set(INCLINACION.x, INCLINACION.y, 0);
+  cubos.grupo.visible = reducir; // aparecen al caer, en entrada()
   escena.add(cubos.grupo);
+
+  // --- Número gigante de la cuenta final (10 → 1), en el cielo detrás de los cubos ---
+  const lienzoNumero = document.createElement("canvas");
+  lienzoNumero.width = lienzoNumero.height = 512;
+  const texNumero = new THREE.CanvasTexture(lienzoNumero);
+  texNumero.colorSpace = THREE.SRGBColorSpace;
+  const COLOR_NUMERO = new THREE.Color("#c8ff7c").multiplyScalar(1.25);
+  const COLOR_NUMERO_FIN = new THREE.Color("#ffd36b").multiplyScalar(1.35); // 3, 2, 1 en dorado
+  const numero = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({
+      map: texNumero,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    }),
+  );
+  numero.visible = false;
+  escena.add(numero);
+  let tamNumero = 3;
+  function dibujarNumero(n) {
+    const ctx = lienzoNumero.getContext("2d");
+    ctx.clearRect(0, 0, 512, 512);
+    ctx.fillStyle = "#fff";
+    ctx.font = '600 400px "Oswald", sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(n), 256, 276);
+    texNumero.needsUpdate = true;
+  }
 
   // --- Orbes que orbitan e iluminan los cubos ---
   const esfera = new THREE.SphereGeometry(0.075, 16, 12);
@@ -307,9 +346,10 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
       esfera,
       new THREE.MeshBasicMaterial({ color: tinte.clone().multiplyScalar(3), toneMapped: false }),
     );
-    malla.add(new THREE.PointLight(tinte, 8, 9, 2));
+    const luz = new THREE.PointLight(tinte, 8, 9, 2);
+    malla.add(luz);
     escena.add(malla);
-    return { ...o, malla };
+    return { ...o, malla, luz };
   });
   const uPiso = piso.material.uniforms;
   orbes.forEach((o, i) => uPiso.uLuzColor.value[i].set(o.color));
@@ -318,26 +358,33 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
     cubos.grupo.updateMatrixWorld();
     uPiso.uCubosInv.value.copy(cubos.grupo.matrixWorld).invert();
     orbes.forEach((o, i) => uPiso.uLuzPos.value[i].copy(o.malla.position));
+    const cerca = 1 - 0.4 * animo.tension; // en la cuenta final los orbes se cierran sobre los cubos
+    const encendido = 1 - animo.apagon;
     for (const o of orbes) {
       const a = o.fase + (t * Math.PI * 2) / o.periodo;
-      const y = 0.25 + Math.sin(a) * o.radio * Math.sin(o.inclinacion) * 0.5;
+      const radio = o.radio * cerca;
+      const y = 0.25 + Math.sin(a) * radio * Math.sin(o.inclinacion) * 0.5;
       o.malla.position.set(
-        Math.cos(a) * o.radio,
+        Math.cos(a) * radio,
         Math.max(y, PISO + 0.2),
-        Math.sin(a) * o.radio * 0.75 * Math.cos(o.inclinacion * 0.3),
+        Math.sin(a) * radio * 0.75 * Math.cos(o.inclinacion * 0.3),
       );
+      o.luz.intensity = 8 * encendido;
+      o.malla.scale.setScalar(Math.max(0.001, encendido));
     }
+    orbes.forEach((o, i) => uPiso.uLuzColor.value[i].set(o.color).multiplyScalar(encendido));
   }
 
   // --- Fuegos artificiales (cada estallido ilumina los cubos) ---
   const destello = new THREE.PointLight(0xffffff, 0, 0, 2);
   escena.add(destello);
+  function zonaFuegos() {
+    const alto = TAN * (distancia + 8);
+    const ancho = alto * camara.aspect;
+    return { x: ancho * 0.8, yBajo: alto * 0.3, yAlto: alto * 0.95, ySuelo: PISO };
+  }
   const fuegos = crearFuegos({
-    limites() {
-      const alto = TAN * (distancia + 8);
-      const ancho = alto * camara.aspect;
-      return { x: ancho * 0.8, yBajo: alto * 0.3, yAlto: alto * 0.95, ySuelo: PISO };
-    },
+    limites: zonaFuegos,
     alEstallar(x, y, z, color) {
       destello.color.copy(color);
       destello.position.set(x * 0.5, y * 0.6 + 1, 2.5);
@@ -378,6 +425,9 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
     // para que el reflejo de los cubos no llegue al título.
     const bajo = camara.aspect >= 1 && h < 700 ? 1.2 : 1;
     distancia = Math.max(8.5, cubos.ancho / ocupar / (2 * TAN * camara.aspect)) * bajo;
+    // El número de la cuenta final se ajusta al ancho visible (en celular es más angosto).
+    tamNumero = Math.min(3.1, TAN * (distancia + 5) * camara.aspect * 1.25);
+    numero.position.set(0, 0.9 + tamNumero * 0.32, -5);
     fuegos.escala((h * pixeles) / (2 * TAN));
     uEstrellas.uEscala.value = (h * pixeles) / (2 * TAN);
     if (reducir) pintar();
@@ -415,11 +465,19 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
 
   const reloj = new THREE.Clock();
   let t = 0;
+  let tOrbes = 0;
   function cuadro() {
     const real = reloj.getDelta();
     const dt = Math.min(real, 0.05);
     t += dt;
-    moverOrbes(t);
+    // En la cuenta final los orbes giran cada vez más rápido.
+    tOrbes += dt * (1 + animo.tension * 2.4);
+    moverOrbes(tOrbes);
+    const luzGeneral = (1 - 0.45 * animo.tension) * (1 - 0.88 * animo.apagon);
+    sol.intensity = 1.5 * luzGeneral;
+    escena.environmentIntensity = 0.35 * luzGeneral;
+    HORIZONTE.copy(HORIZONTE_BASE).multiplyScalar((1 - 0.7 * animo.tension) * (1 - 0.9 * animo.apagon));
+    uEstrellas.uBrillo.value = 1 - 0.8 * animo.apagon;
     estrellas.rotation.y += dt * 0.008;
     uEstrellas.uTiempo.value = t;
     cubos.grupo.position.y = Math.sin(t * 0.8) * 0.06;
@@ -429,6 +487,7 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
     medir(real, t);
   }
 
+  if (reducir) uPiso.uSombra.value = 1;
   moverOrbes(0);
   ajustar();
   window.addEventListener("resize", ajustar);
@@ -456,6 +515,46 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
     gsap.fromTo(uPiso.uOndaFuerza, { value: fuerte ? 1.6 : 0.55 }, { value: 0, duration: fuerte ? 2.4 : 0.95, ease: "power1.out", overwrite: true });
   }
 
+  /**
+   * Guion de la medianoche: en vez de cohetes al azar, una salva ordenada.
+   * Abanico de los lados al centro → dos grandes a los costados → corona arriba →
+   * el año escrito con chispas → y recién ahí, fuegos libres.
+   */
+  function guion() {
+    // Los puntos se dan en pantalla (nx de -1 a 1; sy = fracción del alto, desde arriba)
+    // y se llevan al cielo, para que la salva quede bien encuadrada en cualquier pantalla.
+    const Z = -8;
+    const cielo = (nx, sy) => {
+      puntero.set(nx, 1 - 2 * sy);
+      rayo.setFromCamera(puntero, camara);
+      const { origin, direction } = rayo.ray;
+      const paso = (Z - origin.z) / direction.z;
+      return { x: origin.x + direction.x * paso, y: Math.max(PISO + 2, origin.y + direction.y * paso) };
+    };
+    const en = (nx, sy) => {
+      const p = cielo(nx, sy);
+      fuegos.lanzarA(p.x, p.y, Z);
+    };
+    // Destello blanco del instante cero.
+    destello.color.set(0xffffff);
+    destello.position.set(0, 3, 3);
+    gsap.fromTo(destello, { intensity: 70 }, { intensity: 0, duration: 1.3, ease: "power2.out", overwrite: true });
+
+    [[-0.8, 0.3], [0.8, 0.3]].forEach(([x, y]) => en(x, y));
+    fuegos.despues(0.2, () => [[-0.45, 0.22], [0.45, 0.22]].forEach(([x, y]) => en(x, y)));
+    fuegos.despues(0.4, () => en(0, 0.14));
+    fuegos.despues(1.3, () => [[-0.6, 0.16], [0.6, 0.16]].forEach(([x, y]) => en(x, y)));
+    fuegos.despues(2.0, () => [[-0.28, 0.25], [0, 0.11], [0.28, 0.25]].forEach(([x, y]) => en(x, y)));
+    fuegos.despues(3.6, () => {
+      // El año, centrado arriba: ancho según la pantalla (en celular ocupa casi todo el ancho).
+      const medio = camara.aspect < 1 ? 0.8 : 0.4;
+      const centro = cielo(0, 0.21);
+      const ancho = Math.min(cielo(medio, 0.21).x - cielo(-medio, 0.21).x, 9);
+      fuegos.escribir(anioVisto, { ancho, y: centro.y, z: Z });
+    });
+    fuegos.despues(7, () => fuegos.ritmo(2.2)); // cuando el año ya se deshizo
+  }
+
   /** Índice del cubo bajo el punto de la pantalla, o -1. */
   function cuboEn(clienteX, clienteY) {
     puntero.set((clienteX / window.innerWidth) * 2 - 1, -(clienteY / window.innerHeight) * 2 + 1);
@@ -473,6 +572,7 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
   return {
     /** Muestra un año sin animación. */
     mostrar(anio) {
+      anioVisto = anio;
       cubos.mostrar(anio);
       if (reducir) pintar();
     },
@@ -480,6 +580,7 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
     /** Los cubos caen y rebotan al abrir la página. */
     entrada() {
       if (reducir) return Promise.resolve();
+      cubos.grupo.visible = true;
       gsap.from(toma, { acercar: 1.35, duration: 2.2, ease: "power3.out" });
       // La sombra aparece cuando los cubos tocan el piso.
       gsap.fromTo(uPiso.uSombra, { value: 0 }, { value: 1, duration: 0.9, delay: 0.9, ease: "power2.out" });
@@ -492,6 +593,7 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
     async girarA(anio, opciones) {
       if (reducir) return this.mostrar(anio);
       const rapido = opciones?.rapido;
+      anioVisto = anio;
       if (!rapido) gsap.to(toma, { acercar: 0.9, duration: 2.6, ease: "power2.inOut", overwrite: true });
       await cubos.girarA(anio, opciones);
       if (!rapido) {
@@ -508,15 +610,18 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
       bajarRitmo?.kill();
       if (encendido) {
         proximaFugaz?.kill();
-        fuegos.salva(7, 0.8);
-        fuegos.ritmo(2.2);
+        // Fin de la cuenta final: vuelve la luz de golpe y se va el número.
+        gsap.to(animo, { tension: 0, apagon: 0, duration: 0.3, ease: "power2.out", overwrite: true });
+        gsap.to(numero.material, { opacity: 0, duration: 0.25, overwrite: true, onComplete: () => (numero.visible = false) });
+        guion();
         confeti.lanzar();
         // Tras el arranque, el ritmo baja para no cansar ni gastar batería.
-        bajarRitmo = gsap.delayedCall(28, () => fuegos.ritmo(0.45));
+        bajarRitmo = gsap.delayedCall(35, () => fuegos.ritmo(0.45));
         gsap.to(toma, { acercar: 1.12, mirarY: 0.55, duration: 2.2, ease: "power2.out", overwrite: true });
       } else {
         fuegos.ritmo(0);
         confeti.detener();
+        gsap.to(animo, { tension: 0, apagon: 0, duration: 0.6, overwrite: true });
         programarFugaz();
         gsap.to(toma, { acercar: 1, mirarY: 0, duration: 1.2, ease: "power2.inOut", overwrite: true });
       }
@@ -561,11 +666,26 @@ export function crearEscena(lienzo, { reducir = false, alEstallar, alLanzar } = 
       return true;
     },
 
-    /** Latido de los cubos en los últimos segundos de la cuenta. */
-    tic() {
+    /**
+     * Cuenta final: muestra el número `n` (10 → 1) gigante en el cielo, con un latido
+     * de los cubos y una onda en el piso. La tensión sube con cada número y,
+     * en el último segundo, la escena queda a oscuras: solo brillan el número y el cubo verde.
+     */
+    numero(n) {
       if (reducir) return;
+      dibujarNumero(n);
+      const fin = n <= 3;
+      const tam = tamNumero * (fin ? 1.06 : 1);
+      // La cámara levanta la vista para dejarle cielo al número.
+      if (!numero.visible) gsap.to(toma, { mirarY: 0.9, acercar: 1.06, duration: 1.4, ease: "power2.inOut" });
+      numero.visible = true;
+      numero.material.color.copy(fin ? COLOR_NUMERO_FIN : COLOR_NUMERO);
+      gsap.fromTo(numero.scale, { x: tam * 1.25, y: tam * 1.25 }, { x: tam, y: tam, duration: 0.55, ease: "back.out(2.2)", overwrite: true });
+      gsap.fromTo(numero.material, { opacity: 1 }, { opacity: 0.22, duration: 0.95, ease: "power2.in", overwrite: true });
       gsap.fromTo(cubos.grupo.scale, { x: 1.06, y: 1.06, z: 1.06 }, { x: 1, y: 1, z: 1, duration: 0.5, ease: "power2.out" });
       onda(false);
+      gsap.to(animo, { tension: Math.min(1, (11 - n) / 10), duration: 0.9, ease: "power1.out" });
+      if (n === 1) gsap.to(animo, { apagon: 1, duration: 0.4, delay: 0.2, ease: "power2.in" });
     },
   };
 }

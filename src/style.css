@@ -473,6 +473,69 @@ body.listo .carga {
   }
 }
 
+/* ---------- Bienvenida: entrar con o sin sonido ---------- */
+.bienvenida {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(3 4 8 / 0.62);
+  backdrop-filter: blur(5px);
+  text-align: center;
+}
+
+.bienvenida[hidden] {
+  display: none;
+}
+
+.bienvenida__caja {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  max-width: 520px;
+}
+
+.bienvenida__titulo {
+  font-size: clamp(1.6rem, 6vw, 2.6rem);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
+  color: #fff;
+  text-shadow: 0 0 26px rgb(200 255 124 / 0.55);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.bienvenida__ayuda {
+  font-family: system-ui, sans-serif;
+  font-size: 0.95rem;
+  color: #b6bac3;
+  margin-bottom: 6px;
+}
+
+.bienvenida .accion--verde {
+  gap: 8px;
+}
+
+/* Si nadie elige, la página entra sola (sin sonido) cuando la barra se vacía. */
+.bienvenida__barra {
+  width: 140px;
+  height: 3px;
+  margin-top: 10px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.14);
+  overflow: hidden;
+}
+
+.bienvenida__barra i {
+  display: block;
+  height: 100%;
+  background: var(--verde);
+  transform-origin: left center;
+}
+
 /* ---------- Diálogo para compartir ---------- */
 .dialogo {
   margin: auto;
